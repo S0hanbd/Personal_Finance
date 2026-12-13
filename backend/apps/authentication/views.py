@@ -8,13 +8,11 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from .models import UserSettings
 from .serializers import (
     RegisterSerializer,
     UserSerializer,
     ProfileSerializer,
     PasswordChangeSerializer,
-    UserSettingsSerializer,
 )
 from .throttling import LoginThrottle, RegisterThrottle
 
@@ -111,19 +109,4 @@ def change_password_view(request):
         user.set_password(serializer.validated_data['new_password1'])
         user.save(update_fields=['password'])
         return Response({'detail': 'Password changed successfully.'})
-    return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-
-
-@api_view(['GET', 'PATCH'])
-@permission_classes([IsAuthenticated])
-def user_settings_view(request):
-    """Get or update user dashboard and navigation settings."""
-    settings, _ = UserSettings.objects.get_or_create(user=request.user)
-    if request.method == 'GET':
-        serializer = UserSettingsSerializer(settings)
-        return Response(serializer.data)
-    serializer = UserSettingsSerializer(settings, data=request.data, partial=True)
-    if serializer.is_valid():
-        serializer.save()
-        return Response(serializer.data)
     return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)

@@ -25,7 +25,6 @@ def report_setup(db, user, auth_client):
         name='Main Bank',
         account_type='bank',
         opening_balance=Decimal('50000.00'),
-        current_balance=Decimal('50000.00'),
     )
     category_food = ExpenseCategory.objects.create(user=user, name='Food')
     category_transport = ExpenseCategory.objects.create(user=user, name='Transport')

@@ -61,15 +61,15 @@
 | `authentication` | Profile | models.py, views.py | `/api/auth/` |
 | `transactions` | Transaction, Category, IncomeSource | models.py, services.py, views.py | `/api/transactions/` |
 | `bills` | RecurringBill, BillOccurrence | models.py, services.py, views.py | `/api/bills/` |
-| `budgets` | MonthlyBudget, BudgetCategory, PlannedPurchase | models.py, services.py, views.py | `/api/budgets/` |
-| `obligations` | FinancialObligation, OblangementPayment | models.py, services.py, views.py | `/api/obligations/` |
+| `budgets` | MonthlyBudget, BudgetCategory | models.py, services.py, views.py | `/api/budgets/` |
+| `obligations` | FinancialObligation ("Upcoming": one-off payments, incl. former planned purchases) | models.py, services.py, views.py | `/api/upcoming/` |
 | `lending` | Person, LoanRecord, LoanSettlement | models.py, services.py, views.py | `/api/lending/` |
 | `analytics` | (none — aggregation only) | services.py, views.py | `/api/analytics/` |
 | `projects` | Project, ProjectItem | models.py, serializers.py, views.py | `/api/projects/` |
 | `core` | — | utils.py (shared utilities) | — |
 
 ### Backend Services (Business Logic)
-- `transactions/services.py`: `create_transaction()`, `create_transfer()` — atomic balance updates via `select_for_update()`
+- `transactions/services.py`: `create_transaction()`, `create_transfer()` — plain ledger writes; balances are computed by `accounts/services.py::with_balances`
 - `bills/services.py`: `generate_bill_occurrences()`, `pay_bill_occurrence()` — schedule + payment flow
 - `budgets/services.py`: `calculate_budget_performance()` — variable spending exclusion of recurring bills
 - `lending/services.py`: `lend_money()`, `borrow_money()`, `record_settlement()` — loan lifecycle
@@ -140,12 +140,12 @@ frontend/src/
 ### API Endpoints Summary
 | Domain | Endpoints |
 |--------|-----------|
-| Auth | `POST /api/auth/register/`, `POST /api/auth/login/`, `POST /api/auth/logout/`, `GET /api/auth/me/`, `GET/PATCH /api/auth/profile/`, `POST /api/auth/change_password/`, `GET/PATCH /api/auth/settings/` |
+| Auth | `POST /api/auth/register/`, `POST /api/auth/login/`, `POST /api/auth/logout/`, `GET /api/auth/me/`, `GET/PATCH /api/auth/profile/`, `POST /api/auth/change_password/` |
 | Accounts | `GET/POST /api/accounts/`, `GET/PUT/PATCH/DELETE /api/accounts/{id}/` |
 | Transactions | `GET/POST /api/transactions/`, `GET/PUT/PATCH/DELETE /api/transactions/{id}/` |
 | Bills | `GET/POST /api/bills/`, `GET/PUT/DELETE /api/bills/{id}/`, `POST /api/bills/{id}/pay/` |
-| Budgets | `GET/POST /api/budgets/monthly/`, `GET /api/budgets/monthly/performance/`, `GET/POST /api/budgets/planned-purchases/`, `POST /api/budgets/planned-purchases/{id}/purchase/` |
-| Obligations | `GET/POST /api/obligations/`, `GET/PUT/DELETE /api/obligations/{id}/`, `POST /api/obligations/{id}/pay/` |
+| Budgets | `GET/POST /api/budgets/monthly/`, `GET /api/budgets/monthly/performance/` |
+| Upcoming | `GET/POST /api/upcoming/`, `GET/PATCH/DELETE /api/upcoming/{id}/`, `GET /api/upcoming/summary/`, `POST /api/upcoming/{id}/pay/` (optional `amount` override) |
 | Lending | `GET/POST /api/lending/people/`, `GET/POST /api/lending/loans/`, `POST /api/lending/loans/{id}/settle/` |
 | Analytics | `GET /api/analytics/monthly_trend/`, `GET /api/analytics/category_breakdown/`, `GET /api/analytics/spending_trends/`, `GET /api/analytics/balance_history/`, `GET /api/analytics/top_categories/`, `GET /api/analytics/budget_vs_actual/` |
 | Projects | `GET/POST /api/projects/`, `GET/PUT/DELETE /api/projects/{id}/`, `GET/POST /api/projects/{id}/items/`, `GET/PUT/DELETE /api/projects/{id}/items/{item_id}/` |
@@ -218,17 +218,28 @@ frontend/src/
 
 ---
 
+## 5b. Simplification step 2 (model) — current
+
+- Balances / person totals computed (no cached fields, no `select_for_update` balance code, no reconcile endpoint).
+- One transfer system (`AccountTransfer`); transaction types `transfer`, `held_money`, `return_held` removed.
+- Obligations + Planned Purchases merged into **Upcoming** (`/api/upcoming/`, `UpcomingPage.tsx` at `/upcoming`).
+- 24-hour edit window removed: any transaction can be corrected.
+- Nav/dashboard customisation removed (`UserSettings`, `/api/auth/settings/`, settingsStore). Settings page = Profile + Password.
+- Unused `User.timezone`, `User.default_currency`, `FinancialAccount.currency` dropped.
+- Migrations: accounts 0004, authentication 0004, bills 0002, budgets 0002, lending 0002, obligations 0002, transactions 0003 (data-preserving; see their docstrings).
+- The Phase 10 notes below about the 24h window and Dashboard/Navigation settings are historical.
+
 ## 6. Key Architectural Decisions & Non-Negotiable Rules
 
 1. **ZERO FLOATING-POINT FOR MONEY (CRITICAL):**
    - Backend: All monetary values MUST use `DecimalField(max_digits=15, decimal_places=2)`. Never use `float`.
    - Frontend: All money values arrive from API as `string`. Never use native JS `number` or `parseFloat`. Always use `decimal.js` through `src/lib/money.ts`.
 2. **Account Balances Derived From Ledger:**
-   - Cached `current_balance` on `FinancialAccount` is updated atomically in database transactions via `apps/transactions/services.py` (`select_for_update()`).
+   - Nothing is cached. `current_balance` (API, read-only) = opening + transaction deltas + transfers in − transfers out, computed in `apps/accounts/services.py`. `Person.total_lent/total_borrowed` = sum of active loans' `remaining_amount`.
 3. **Transfers, Recurring Occurrences, Obligations & Budgets Separation:**
    - Recurring bill occurrences never deduct balances until explicitly paid.
    - Variable budget ceilings measure daily variable spending and explicitly exclude recurring bill payments to prevent double counting.
-   - Planned purchases remain advisory until explicitly settled via "Buy & Deduct".
+   - Upcoming payments (former obligations + planned purchases) stay advisory until paid. "Overdue" (bills and upcoming) is computed on read, never stored.
 4. **UI Tokens & Slop Rejection:**
    - Palette: Deep Navy (`#172554`), Slate (`#64748B`), Off-white (`#F8FAFC`), Success (`#16A34A`), Warning (`#D97706`), Danger (`#DC2626`).
    - Every interactive flow implements all 8 states: `default`, `hover`, `focus-visible`, `active`, `disabled`, `loading` (skeleton), `error` (actionable), and `empty`.

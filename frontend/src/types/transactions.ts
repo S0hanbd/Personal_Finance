@@ -1,13 +1,10 @@
 export type TransactionType =
   | 'income'
   | 'expense'
-  | 'transfer'
   | 'lending'
   | 'borrowing'
   | 'loan_repayment'
   | 'loan_collection'
-  | 'held_money'
-  | 'return_held'
 
 export interface Transaction {
   id: number

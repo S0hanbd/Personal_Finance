@@ -2,7 +2,6 @@ from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import action
 from rest_framework.exceptions import MethodNotAllowed
 from rest_framework.response import Response
-from django.db.models import Sum, DecimalField as DjangoDecimalField
 from django.utils import timezone
 from .models import Person, LoanRecord, LoanSettlement
 from .serializers import (
@@ -13,7 +12,7 @@ from .serializers import (
     BorrowMoneySerializer,
     SettleLoanSerializer,
 )
-from .services import lend_money, borrow_money, record_settlement
+from .services import lend_money, borrow_money, record_settlement, with_loan_totals, loan_totals
 from apps.accounts.models import FinancialAccount
 
 
@@ -22,25 +21,19 @@ class PersonViewSet(viewsets.ModelViewSet):
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
-        return Person.objects.filter(user=self.request.user).order_by('name')
+        return with_loan_totals(Person.objects.filter(user=self.request.user)).order_by('name')
 
     def perform_create(self, serializer):
         serializer.save(user=self.request.user)
 
     @action(detail=False, methods=['get'], url_path='summary')
     def summary(self, request):
-        people = self.get_queryset()
-        total_lent = people.aggregate(
-            total=Sum('total_lent', output_field=DjangoDecimalField())
-        )['total'] or 0
-        total_borrowed = people.aggregate(
-            total=Sum('total_borrowed', output_field=DjangoDecimalField())
-        )['total'] or 0
-        from decimal import Decimal
+        totals = loan_totals(request.user)
+        lent, borrowed = totals['total_lent'], totals['total_borrowed']
         return Response({
-            'total_lent': f"{Decimal(str(total_lent)):.2f}",
-            'total_borrowed': f"{Decimal(str(total_borrowed)):.2f}",
-            'net_position': f"{Decimal(str(total_lent - total_borrowed)):.2f}",
+            'total_lent': f"{lent:.2f}",
+            'total_borrowed': f"{borrowed:.2f}",
+            'net_position': f"{lent - borrowed:.2f}",
         })
 
 

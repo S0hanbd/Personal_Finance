@@ -22,7 +22,6 @@ def analytics_setup(db, user, auth_client):
         name='Main Bank',
         account_type='bank',
         opening_balance=Decimal('10000.00'),
-        current_balance=Decimal('10000.00'),
     )
     food = ExpenseCategory.objects.create(user=user, name='Food')
     transport = ExpenseCategory.objects.create(user=user, name='Transport')
@@ -282,8 +281,7 @@ class TestAnalyticsRegressions:
 
     def test_balance_history_includes_transfers(self, user):
         from apps.transactions.services import create_transfer
-        a = FinancialAccount.objects.create(user=user, name='A', opening_balance=Decimal('100'),
-                                            current_balance=Decimal('100'))
+        a = FinancialAccount.objects.create(user=user, name='A', opening_balance=Decimal('100'))
         b = FinancialAccount.objects.create(user=user, name='B')
         create_transfer(user=user, source_account=a, destination_account=b, amount=Decimal('40'),
                         transaction_date=date(2026, 6, 2))

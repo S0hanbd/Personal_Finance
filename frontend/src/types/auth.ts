@@ -2,8 +2,6 @@ export interface User {
   id: number
   username: string
   email: string
-  timezone: string
-  default_currency: string
 }
 
 export interface LoginRequest {

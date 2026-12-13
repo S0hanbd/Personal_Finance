@@ -8,8 +8,8 @@ from apps.accounts.models import FinancialAccount
 from apps.transactions.models import ExpenseCategory
 from apps.bills.models import RecurringExpense, RecurringExpenseOccurrence
 from apps.bills.services import pay_bill_occurrence
-from .models import MonthlyBudget, BudgetCategory, PlannedPurchase
-from .services import calculate_budget_performance, settle_planned_purchase
+from .models import MonthlyBudget, BudgetCategory
+from .services import calculate_budget_performance
 
 User = get_user_model()
 
@@ -25,8 +25,7 @@ class BudgetTests(TestCase):
             user=self.user,
             name='Checking Account',
             account_type='bank',
-            current_balance=Decimal('50000.00'),
-            currency='BDT'
+            opening_balance=Decimal('50000.00')
         )
         self.food_cat = ExpenseCategory.objects.create(
             user=self.user,
@@ -142,31 +141,6 @@ class BudgetTests(TestCase):
         self.assertEqual(perf['total_spent'], '4000.00')
         self.assertEqual(perf['remaining_budget'], '9000.00')
 
-    def test_settle_planned_purchase_lifecycle(self):
-        planned = PlannedPurchase.objects.create(
-            user=self.user,
-            name='Ergonomic Chair',
-            estimated_amount=Decimal('15000.00'),
-            category=self.food_cat,
-            priority='high',
-            status='ready'
-        )
-
-        initial_balance = self.account.current_balance
-        settle_planned_purchase(planned, account=self.account)
-
-        planned.refresh_from_db()
-        self.account.refresh_from_db()
-
-        self.assertEqual(planned.status, 'purchased')
-        self.assertIsNotNone(planned.purchased_transaction)
-        self.assertIsNotNone(planned.purchased_at)
-        self.assertEqual(self.account.current_balance, initial_balance - Decimal('15000.00'))
-
-        # Second settlement must fail
-        with self.assertRaises(ValueError):
-            settle_planned_purchase(planned, account=self.account)
-
     def test_api_performance_endpoint(self):
         today = date.today()
         response = self.client.get(f'/api/budgets/monthly/performance/?year={today.year}&month={today.month}')
@@ -183,7 +157,7 @@ class TestBudgetRegressions:
         self.food = ExpenseCategory.objects.create(user=user, name='Food')
         self.fun = ExpenseCategory.objects.create(user=user, name='Fun')
         self.foreign = ExpenseCategory.objects.create(user=other_user, name='Theirs')
-        self.account = FinancialAccount.objects.create(user=user, name='Cash', current_balance=Decimal('1000'))
+        self.account = FinancialAccount.objects.create(user=user, name='Cash', opening_balance=Decimal('1000'))
 
     def _save(self, allocations):
         return self.client.post('/api/budgets/monthly/', {
@@ -219,11 +193,3 @@ class TestBudgetRegressions:
         bva = get_budget_vs_actual(self.user, 2026, 5)
         assert perf['variable_spent'] == bva['actual_total'] == '100.00'
         assert perf['fixed_spent'] == bva['fixed_total'] == '300.00'
-
-    def test_planned_purchase_status_cannot_jump_to_purchased(self):
-        pp = PlannedPurchase.objects.create(user=self.user, name='Phone', estimated_amount=Decimal('10'))
-        url = f'/api/budgets/planned-purchases/{pp.id}/'
-        assert self.client.patch(url, {'status': 'purchased'}).status_code == 400
-        assert self.client.patch(url, {'status': 'saving'}).status_code == 200
-        pp.refresh_from_db()
-        assert pp.status == 'saving'

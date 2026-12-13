@@ -14,9 +14,8 @@ const MONEY_QUERY_KEYS = [
   'monthly-budgets',
   'projects',
   'lending',
-  'obligations',
+  'upcoming',
   'bill-occurrences',
-  'planned-purchases',
 ] as const
 
 export function invalidateMoney(queryClient: QueryClient): Promise<void> {

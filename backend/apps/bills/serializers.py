@@ -1,3 +1,4 @@
+from django.utils import timezone
 from rest_framework import serializers
 from .models import RecurringExpense, RecurringExpenseOccurrence
 from apps.accounts.models import FinancialAccount
@@ -70,6 +71,13 @@ class RecurringExpenseOccurrenceSerializer(serializers.ModelSerializer):
             'created_at',
         ]
         read_only_fields = ['id', 'paid_transaction', 'paid_at', 'created_at']
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        # Overdue is computed at read time instead of being written on GET.
+        if instance.status == 'unpaid' and instance.due_date < timezone.localdate():
+            data['status'] = 'overdue'
+        return data
 
 
 class PayBillOccurrenceSerializer(serializers.Serializer):

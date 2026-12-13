@@ -44,25 +44,6 @@ export interface MonthlyBudget {
   updated_at: string
 }
 
-export type PlannedPurchasePriority = 'urgent' | 'high' | 'medium' | 'low'
-export type PlannedPurchaseStatus = 'planned' | 'saving' | 'ready' | 'purchased' | 'cancelled'
-
-export interface PlannedPurchase {
-  id: number
-  name: string
-  estimated_amount: string
-  target_date: string | null
-  category: number | null
-  category_name?: string
-  priority: PlannedPurchasePriority
-  status: PlannedPurchaseStatus
-  notes: string
-  purchased_transaction_id?: number | null
-  purchased_at?: string | null
-  created_at: string
-  updated_at: string
-}
-
 export interface CreateMonthlyBudgetPayload {
   year: number
   month: number
@@ -73,21 +54,3 @@ export interface CreateMonthlyBudgetPayload {
     allocated_amount: string
   }[]
 }
-
-export interface CreatePlannedPurchasePayload {
-  name: string
-  estimated_amount: string
-  target_date?: string | null
-  category?: number | null
-  priority: PlannedPurchasePriority
-  status?: PlannedPurchaseStatus
-  notes?: string
-}
-
-export interface SettlePlannedPurchasePayload {
-  account_id: number
-  actual_amount?: string
-  payment_date?: string
-  description?: string
-}
-

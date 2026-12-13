@@ -1,6 +1,4 @@
 export const APP_NAME = 'FinanceTracer'
-export const DEFAULT_CURRENCY = 'BDT'
-export const DEFAULT_TIMEZONE = 'Asia/Dhaka'
 
 export const ROUTES = {
   dashboard: '/dashboard',
@@ -9,9 +7,8 @@ export const ROUTES = {
   accounts: '/accounts',
   account: (id: string | number) => `/accounts/${id}`,
   bills: '/bills',
-  obligations: '/obligations',
+  upcoming: '/upcoming',
   budget: '/budget',
-  plannedSpending: '/planned-spending',
   people: '/people',
   analytics: '/analytics',
   projects: '/projects',

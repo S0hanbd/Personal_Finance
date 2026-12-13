@@ -1,9 +1,10 @@
 from datetime import date
 from decimal import Decimal
+from apps.accounts.services import account_balance
 import pytest
 from apps.accounts.models import FinancialAccount
 from apps.transactions.models import ExpenseCategory
-from apps.bills.models import RecurringExpense
+from apps.bills.models import RecurringExpense, RecurringExpenseOccurrence
 from apps.bills.services import generate_monthly_occurrences, pay_bill_occurrence
 
 
@@ -14,7 +15,6 @@ def bill_setup(db, user, auth_client):
         name='Main Bank',
         account_type='bank',
         opening_balance=Decimal('20000.00'),
-        current_balance=Decimal('20000.00'),
     )
     category = ExpenseCategory.objects.create(user=user, name='Utilities')
     return {'user': user, 'client': auth_client, 'account': account, 'category': category}
@@ -42,12 +42,12 @@ class TestBills:
         assert len(occurrences) == 1
         occ = occurrences[0]
         assert occ.amount == Decimal('1500.00')
-        assert occ.status in ['unpaid', 'overdue']
+        assert occ.status == 'unpaid'  # 'overdue' is never stored
         assert occ.paid_transaction is None
 
         # Verify account balance untouched
         account.refresh_from_db()
-        assert account.current_balance == Decimal('20000.00')
+        assert account_balance(account) == Decimal('20000.00')
 
     def test_pay_bill_occurrence_deducts_balance_and_creates_tx(self, bill_setup):
         user = bill_setup['user']
@@ -76,7 +76,7 @@ class TestBills:
 
         # Account deducted: 20000 - 2500 = 17500
         account.refresh_from_db()
-        assert account.current_balance == Decimal('17500.00')
+        assert account_balance(account) == Decimal('17500.00')
 
     def test_cannot_pay_already_paid_bill(self, bill_setup):
         user = bill_setup['user']
@@ -129,7 +129,7 @@ class TestBills:
         assert pay_res.data['status'] == 'paid'
 
         account.refresh_from_db()
-        assert account.current_balance == Decimal('18800.00')
+        assert account_balance(account) == Decimal('18800.00')
 
 
 @pytest.mark.django_db
@@ -146,3 +146,15 @@ class TestBillGenerationRegressions:
         assert names('2026-03') == ['Insurance', 'Rent']
         assert names('2026-04') == ['Rent']
         assert names('2027-03') == ['Insurance', 'Rent']
+
+
+@pytest.mark.django_db
+def test_overdue_is_computed_on_read_not_stored(auth_client, user):
+    bill = RecurringExpense.objects.create(user=user, name='Net', amount=Decimal('10'), start_date=date(2020, 1, 1))
+    occ = RecurringExpenseOccurrence.objects.create(
+        recurring_expense=bill, period='2020-01', due_date=date(2020, 1, 1), amount=Decimal('10'))
+    res = auth_client.get('/api/bills/occurrences/current-month/?period=2020-01')
+    assert res.data['results'][0]['status'] == 'overdue'
+    assert res.data['unpaid_total'] == '10.00'
+    occ.refresh_from_db()
+    assert occ.status == 'unpaid'

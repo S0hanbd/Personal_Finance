@@ -1,4 +1,5 @@
 from decimal import Decimal
+from apps.accounts.services import account_balance
 import pytest
 from django.urls import reverse
 from apps.accounts.models import FinancialAccount
@@ -19,7 +20,7 @@ class TestTransactionsAndLedgerScenarios:
         auth_client.post(url, {'name': 'PayCash', 'account_type': 'mobile_banking', 'opening_balance': '1500.00'})
 
         accounts = FinancialAccount.objects.filter(user=user)
-        total = sum(acc.current_balance for acc in accounts)
+        total = sum(account_balance(acc) for acc in accounts)
         assert total == Decimal('14000.00')
 
     def test_scenario_2_income_recording(self, auth_client, user):
@@ -28,15 +29,15 @@ class TestTransactionsAndLedgerScenarios:
         """
         cash = FinancialAccount.objects.create(
             user=user, name='Cash', account_type='cash',
-            opening_balance=Decimal('2500.00'), current_balance=Decimal('2500.00')
+            opening_balance=Decimal('2500.00')
         )
         FinancialAccount.objects.create(
             user=user, name='Bank', account_type='bank',
-            opening_balance=Decimal('10000.00'), current_balance=Decimal('10000.00')
+            opening_balance=Decimal('10000.00')
         )
         FinancialAccount.objects.create(
             user=user, name='PayCash', account_type='mobile_banking',
-            opening_balance=Decimal('1500.00'), current_balance=Decimal('1500.00')
+            opening_balance=Decimal('1500.00')
         )
 
         tuition = IncomeSource.objects.create(user=user, name='Private tuition')
@@ -52,9 +53,9 @@ class TestTransactionsAndLedgerScenarios:
         assert res.status_code == 201
 
         cash.refresh_from_db()
-        assert cash.current_balance == Decimal('7500.00')
+        assert account_balance(cash) == Decimal('7500.00')
 
-        total = sum(acc.current_balance for acc in FinancialAccount.objects.filter(user=user))
+        total = sum(account_balance(acc) for acc in FinancialAccount.objects.filter(user=user))
         assert total == Decimal('19000.00')
 
     def test_scenario_3_account_transfer(self, auth_client, user):
@@ -63,11 +64,11 @@ class TestTransactionsAndLedgerScenarios:
         """
         cash = FinancialAccount.objects.create(
             user=user, name='Cash', account_type='cash',
-            opening_balance=Decimal('7500.00'), current_balance=Decimal('7500.00')
+            opening_balance=Decimal('7500.00')
         )
         bank = FinancialAccount.objects.create(
             user=user, name='Bank', account_type='bank',
-            opening_balance=Decimal('10000.00'), current_balance=Decimal('10000.00')
+            opening_balance=Decimal('10000.00')
         )
 
         res = auth_client.post(reverse('transfer-list'), {
@@ -81,9 +82,9 @@ class TestTransactionsAndLedgerScenarios:
 
         cash.refresh_from_db()
         bank.refresh_from_db()
-        assert bank.current_balance == Decimal('7000.00')
-        assert cash.current_balance == Decimal('10500.00')
-        assert (cash.current_balance + bank.current_balance) == Decimal('17500.00')
+        assert account_balance(bank) == Decimal('7000.00')
+        assert account_balance(cash) == Decimal('10500.00')
+        assert (account_balance(cash) + account_balance(bank)) == Decimal('17500.00')
 
     def test_expense_and_deletion_balance_rollback(self, auth_client, user):
         """Expense of Tk 1,000 from Cash decreases Cash to Tk 9,500.
@@ -91,7 +92,7 @@ class TestTransactionsAndLedgerScenarios:
         """
         cash = FinancialAccount.objects.create(
             user=user, name='Cash', account_type='cash',
-            opening_balance=Decimal('10500.00'), current_balance=Decimal('10500.00')
+            opening_balance=Decimal('10500.00')
         )
         food = ExpenseCategory.objects.create(user=user, name='Food')
 
@@ -107,50 +108,22 @@ class TestTransactionsAndLedgerScenarios:
         tx_id = res.data['id']
 
         cash.refresh_from_db()
-        assert cash.current_balance == Decimal('9500.00')
+        assert account_balance(cash) == Decimal('9500.00')
 
         # Delete expense
         del_res = auth_client.delete(reverse('transaction-detail', kwargs={'pk': tx_id}))
         assert del_res.status_code == 204
 
         cash.refresh_from_db()
-        assert cash.current_balance == Decimal('10500.00')
-
-    def test_reconcile_account_endpoint(self, auth_client, user):
-        """Account reconcile calculates current_balance strictly from opening + ledger."""
-        cash = FinancialAccount.objects.create(
-            user=user, name='Cash', account_type='cash',
-            opening_balance=Decimal('1000.00'), current_balance=Decimal('1000.00')
-        )
-        # Create an income of 500
-        auth_client.post(reverse('transaction-list'), {
-            'account': cash.id,
-            'transaction_type': 'income',
-            'amount': '500.00',
-            'transaction_date': '2026-11-13',
-        })
-        cash.refresh_from_db()
-        assert cash.current_balance == Decimal('1500.00')
-
-        # Artificially desync cached balance
-        FinancialAccount.objects.filter(id=cash.id).update(current_balance=Decimal('9999.00'))
-
-        # Call reconcile
-        reconcile_url = reverse('account-reconcile', kwargs={'pk': cash.id})
-        res = auth_client.post(reconcile_url)
-        assert res.status_code == 200
-        assert res.data['current_balance'] == '1500.00'
-
-        cash.refresh_from_db()
-        assert cash.current_balance == Decimal('1500.00')
+        assert account_balance(cash) == Decimal('10500.00')
 
     def test_transaction_filtering(self, auth_client, user):
         """Test filtering by account, type, and search description."""
         cash = FinancialAccount.objects.create(
-            user=user, name='Cash', current_balance=Decimal('1000.00')
+            user=user, name='Cash', opening_balance=Decimal('1000.00')
         )
         bank = FinancialAccount.objects.create(
-            user=user, name='Bank', current_balance=Decimal('1000.00')
+            user=user, name='Bank', opening_balance=Decimal('1000.00')
         )
         auth_client.post(reverse('transaction-list'), {
             'account': cash.id, 'transaction_type': 'income',
@@ -176,10 +149,10 @@ class TestTransactionsAndLedgerScenarios:
     def test_list_returns_only_own_transactions(self, auth_client, user, other_user):
         """User A should not see User B's transactions."""
         cash = FinancialAccount.objects.create(
-            user=user, name='Cash', current_balance=Decimal('1000.00')
+            user=user, name='Cash', opening_balance=Decimal('1000.00')
         )
         other_cash = FinancialAccount.objects.create(
-            user=other_user, name='Other Cash', current_balance=Decimal('5000.00')
+            user=other_user, name='Other Cash', opening_balance=Decimal('5000.00')
         )
         auth_client.post(reverse('transaction-list'), {
             'account': cash.id, 'transaction_type': 'income',
@@ -202,9 +175,9 @@ class TestTransactionsAndLedgerScenarios:
 def tx_setup(db, user, other_user):
     from apps.projects.models import Project, ProjectItem
     acc = FinancialAccount.objects.create(
-        user=user, name='Cash', opening_balance=Decimal('1000.00'), current_balance=Decimal('1000.00'))
+        user=user, name='Cash', opening_balance=Decimal('1000.00'))
     other_acc = FinancialAccount.objects.create(
-        user=other_user, name='Theirs', opening_balance=Decimal('0'), current_balance=Decimal('0'))
+        user=other_user, name='Theirs', opening_balance=Decimal('0'))
     item = ProjectItem.objects.create(project=Project.objects.create(user=user, name='House'), name='Cement')
     other_item = ProjectItem.objects.create(
         project=Project.objects.create(user=other_user, name='X'), name='Y')
@@ -233,7 +206,7 @@ class TestTransactionRegressions:
         assert auth_client.post('/api/transactions/', _expense(s['other_acc'])).status_code == 400
         assert auth_client.post('/api/transactions/', _expense(s['acc'], category=s['other_cat'].id)).status_code == 400
         s['other_acc'].refresh_from_db()
-        assert s['other_acc'].current_balance == Decimal('0')
+        assert account_balance(s['other_acc']) == Decimal('0')
 
     def test_generic_endpoint_only_accepts_income_and_expense(self, auth_client, tx_setup):
         res = auth_client.post('/api/transactions/', _expense(tx_setup['acc'], transaction_type='lending'))
@@ -252,15 +225,17 @@ class TestTransactionRegressions:
         assert res.status_code == 201
         assert auth_client.patch(f"/api/transactions/transfers/{res.data['id']}/", {'amount': '1.00'}).status_code == 405
 
-    def test_edit_window_violation_is_400_not_500(self, auth_client, tx_setup):
+    def test_old_transactions_can_be_edited_and_deleted(self, auth_client, tx_setup):
         from datetime import timedelta
         from django.utils import timezone
         from apps.transactions.models import Transaction
         tx_id = auth_client.post('/api/transactions/', _expense(tx_setup['acc'])).data['id']
-        Transaction.objects.filter(id=tx_id).update(created_at=timezone.now() - timedelta(days=2))
-        res = auth_client.delete(f'/api/transactions/{tx_id}/')
-        assert res.status_code == 400
-        assert '24-hour' in str(res.data)
+        Transaction.objects.filter(id=tx_id).update(created_at=timezone.now() - timedelta(days=60))
+        res = auth_client.patch(f'/api/transactions/{tx_id}/', {'amount': '40.00'})
+        assert res.status_code == 200, res.data
+        assert account_balance(tx_setup['acc']) == Decimal('960.00')
+        assert auth_client.delete(f'/api/transactions/{tx_id}/').status_code == 204
+        assert account_balance(tx_setup['acc']) == Decimal('1000.00')
 
 
 @pytest.mark.django_db
@@ -276,7 +251,7 @@ class TestDeletingPaymentReopensSource:
         occ.refresh_from_db()
         assert occ.status == 'unpaid' and occ.paid_transaction is None
         tx_setup['acc'].refresh_from_db()
-        assert tx_setup['acc'].current_balance == Decimal('1000.00')
+        assert account_balance(tx_setup['acc']) == Decimal('1000.00')
 
     def test_obligation_payment(self, auth_client, user, tx_setup):
         from apps.obligations.models import FinancialObligation
@@ -286,15 +261,6 @@ class TestDeletingPaymentReopensSource:
         assert auth_client.delete(f'/api/transactions/{tx.id}/').status_code == 204
         ob.refresh_from_db()
         assert ob.status == 'pending' and ob.paid_transaction is None
-
-    def test_planned_purchase_payment(self, auth_client, user, tx_setup):
-        from apps.budgets.models import PlannedPurchase
-        from apps.budgets.services import settle_planned_purchase
-        pp = PlannedPurchase.objects.create(user=user, name='Phone', estimated_amount=Decimal('10'))
-        _, tx = settle_planned_purchase(pp, tx_setup['acc'])
-        assert auth_client.delete(f'/api/transactions/{tx.id}/').status_code == 204
-        pp.refresh_from_db()
-        assert pp.status == 'ready' and pp.purchased_transaction is None
 
     def test_loan_transaction_is_blocked_with_clear_message(self, auth_client, user, tx_setup):
         from apps.lending.services import lend_money, record_settlement

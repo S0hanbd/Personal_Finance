@@ -5,9 +5,8 @@ export interface FinancialAccount {
   id: number
   name: string
   account_type: AccountType
-  currency: string
   opening_balance: string   // string — use decimal.js to process, never parseFloat
-  current_balance: string   // string — use decimal.js to process, never parseFloat
+  current_balance: string   // computed by the server from the ledger (read-only)
   description: string
   status: AccountStatus
   created_at: string

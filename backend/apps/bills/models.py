@@ -56,7 +56,6 @@ class RecurringExpenseOccurrence(TimeStampedModel):
     STATUS_CHOICES = [
         ('unpaid', 'Unpaid'),
         ('paid', 'Paid'),
-        ('overdue', 'Overdue'),
         ('skipped', 'Skipped'),
     ]
 

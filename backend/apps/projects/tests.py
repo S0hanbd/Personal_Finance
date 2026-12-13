@@ -13,7 +13,6 @@ def project_setup(db, user, auth_client):
         name='Main Bank',
         account_type='bank',
         opening_balance=Decimal('10000.00'),
-        current_balance=Decimal('10000.00'),
     )
     category = ExpenseCategory.objects.create(user=user, name='Construction')
     return {

@@ -8,11 +8,10 @@ import {
   ArrowRightLeft,
   RefreshCw,
   AlertCircle,
-  CheckCircle2,
   X,
   Calculator,
 } from 'lucide-react'
-import { useAccounts, useCreateAccount, useReconcileAccount } from '@/hooks/useFinanceQueries'
+import { useAccounts, useCreateAccount } from '@/hooks/useFinanceQueries'
 import { useCalculatorInput } from '@/hooks/useCalculatorInput'
 import { QuickAddModal } from '@/components/transactions/QuickAddModal'
 import { formatMoney, sumMoney, parseMoney } from '@/lib/money'
@@ -254,17 +253,6 @@ interface AccountCardProps {
 function AccountCard({ account, onTransfer }: AccountCardProps) {
   const config = ACCOUNT_TYPE_CONFIG[account.account_type] ?? ACCOUNT_TYPE_CONFIG.other
   const Icon = config.icon
-  const reconcileMutation = useReconcileAccount()
-  const [reconciledMsg, setReconciledMsg] = useState(false)
-
-  const handleReconcile = () => {
-    reconcileMutation.mutate(account.id, {
-      onSuccess: () => {
-        setReconciledMsg(true)
-        setTimeout(() => setReconciledMsg(false), 3000)
-      },
-    })
-  }
 
   return (
     <div className="flex flex-col justify-between rounded-xl border border-border bg-white p-5 transition hover:shadow-sm hover:border-border/80">
@@ -298,7 +286,7 @@ function AccountCard({ account, onTransfer }: AccountCardProps) {
       </div>
 
       {/* Footer Actions */}
-      <div className="mt-5 pt-3 border-t border-border flex items-center justify-between gap-2">
+      <div className="mt-5 pt-3 border-t border-border flex items-center gap-2">
         <button
           type="button"
           onClick={() => onTransfer(account.id.toString())}
@@ -308,25 +296,6 @@ function AccountCard({ account, onTransfer }: AccountCardProps) {
           Transfer
         </button>
 
-        <button
-          type="button"
-          onClick={handleReconcile}
-          disabled={reconcileMutation.isPending}
-          title="Audit and recompute balance from transaction ledger"
-          className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-muted transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50"
-        >
-          {reconciledMsg ? (
-            <>
-              <CheckCircle2 className="h-3.5 w-3.5 text-success" />
-              <span className="text-success text-[11px]">Reconciled</span>
-            </>
-          ) : (
-            <>
-              <RefreshCw className={`h-3.5 w-3.5 ${reconcileMutation.isPending ? 'animate-spin' : ''}`} />
-              <span className="text-[11px]">Audit</span>
-            </>
-          )}
-        </button>
       </div>
     </div>
   )

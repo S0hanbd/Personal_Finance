@@ -5,13 +5,10 @@ from apps.core.models import TimeStampedModel
 TRANSACTION_TYPES = [
     ('income', 'Income'),
     ('expense', 'Expense'),
-    ('transfer', 'Transfer'),
     ('lending', 'Lending'),
     ('borrowing', 'Borrowing'),
     ('loan_repayment', 'Loan Repayment'),
     ('loan_collection', 'Loan Collection'),
-    ('held_money', 'Held Money'),
-    ('return_held', 'Return Held Money'),
 ]
 
 STATUS = [('active', 'Active'), ('archived', 'Archived')]
