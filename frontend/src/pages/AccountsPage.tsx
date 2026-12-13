@@ -16,6 +16,7 @@ import { useAccounts, useCreateAccount, useReconcileAccount } from '@/hooks/useF
 import { useCalculatorInput } from '@/hooks/useCalculatorInput'
 import { QuickAddModal } from '@/components/transactions/QuickAddModal'
 import { formatMoney, sumMoney, parseMoney } from '@/lib/money'
+import { getApiError } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import type { FinancialAccount, AccountType } from '@/types'
 
@@ -101,12 +102,7 @@ function NewAccountModal({ isOpen, onClose }: NewAccountModalProps) {
           onClose()
         },
         onError: (err: unknown) => {
-          const res = (err as { response?: { data?: Record<string, unknown> } })?.response?.data
-          if (res?.name) {
-            setError(Array.isArray(res.name) ? String(res.name[0]) : 'Account with this name already exists.')
-          } else {
-            setError('Failed to create account. Please check your connection and retry.')
-          }
+          setError(getApiError(err, 'Failed to create account. Please check your connection and retry.'))
         },
       }
     )
@@ -204,7 +200,7 @@ function NewAccountModal({ isOpen, onClose }: NewAccountModalProps) {
             </div>
             {openingBalanceInput.isExpression && openingBalanceInput.previewValue && (
               <p className="mt-1 text-[11px] font-medium text-primary" role="status" aria-live="polite">
-                = {parseFloat(openingBalanceInput.previewValue).toLocaleString('en-BD', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ৳
+                = {formatMoney(openingBalanceInput.previewValue)}
               </p>
             )}
             <p className="mt-1 text-[11px] text-muted-foreground">
@@ -388,7 +384,7 @@ export function AccountsPage() {
             <div className="flex gap-2">
               <button
                 type="button"
-                onClick={() => setTransferAccountId(accounts[0]?.id.toString() ?? null)}
+                onClick={() => setTransferAccountId(activeAccounts[0]?.id.toString() ?? null)}
                 className="inline-flex items-center gap-2 rounded-xl border border-border bg-background px-4 py-2 text-xs font-semibold text-foreground hover:bg-muted transition"
               >
                 <ArrowRightLeft className="h-4 w-4" />

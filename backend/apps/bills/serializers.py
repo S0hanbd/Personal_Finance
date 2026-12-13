@@ -1,9 +1,17 @@
 from rest_framework import serializers
 from .models import RecurringExpense, RecurringExpenseOccurrence
 from apps.accounts.models import FinancialAccount
+from apps.core.fields import UserOwnedPrimaryKeyRelatedField
+from apps.transactions.models import ExpenseCategory
 
 
 class RecurringExpenseSerializer(serializers.ModelSerializer):
+    category = UserOwnedPrimaryKeyRelatedField(
+        queryset=ExpenseCategory.objects.all(), required=False, allow_null=True
+    )
+    preferred_account = UserOwnedPrimaryKeyRelatedField(
+        queryset=FinancialAccount.objects.all(), required=False, allow_null=True
+    )
     category_name = serializers.CharField(source='category.name', read_only=True)
     preferred_account_name = serializers.CharField(source='preferred_account.name', read_only=True)
 

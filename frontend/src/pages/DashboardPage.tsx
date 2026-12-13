@@ -20,17 +20,19 @@ import {
   PieChart as PieChartIcon,
 } from 'lucide-react'
 import { SummaryCard } from '@/components/shared/SummaryCard'
+import { ErrorState } from '@/components/shared/ErrorState'
 import { useAccounts } from '@/hooks/useFinanceQueries'
 import { useTransactions } from '@/hooks/useTransactions'
 import { useCurrentMonthBills } from '@/hooks/useBillsQueries'
 import { useObligationSummary } from '@/hooks/useObligationsQueries'
 import { useBudgetPerformance } from '@/hooks/useBudgetQueries'
-import { useSpendingTrends, useSpendingByCategory } from '@/hooks/useAnalyticsQueries'
+import { useSpendingTrends, useSpendingByCategory, useMonthlyIncomeExpense } from '@/hooks/useAnalyticsQueries'
 import { QuickAddModal } from '@/components/transactions/QuickAddModal'
 import { DashboardOverviewChart } from '@/components/dashboard/DashboardOverviewChart'
 import { SpendingBreakdownChart } from '@/components/dashboard/SpendingBreakdownChart'
 import { CashFlowTrendChart } from '@/components/dashboard/CashFlowTrendChart'
 import { formatMoney, sumMoney, subtractMoney } from '@/lib/money'
+import { monthRange } from '@/lib/date'
 import type { Transaction } from '@/types'
 import Decimal from 'decimal.js'
 
@@ -38,10 +40,17 @@ export function DashboardPage() {
   const [isQuickAddOpen, setIsQuickAddOpen] = useState(false)
   const [quickAddTab, setQuickAddTab] = useState<'expense' | 'income' | 'transfer'>('expense')
 
-  // Calculate current month date bounds (Asia/Dhaka)
-  const now = new Date()
-  const firstDayOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split('T')[0]
-  const lastDayOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().split('T')[0]
+  // Current month bounds in the local calendar (computed once per mount)
+  const [{ firstDayOfMonth, lastDayOfMonth, monthKey, currentMonthLabel }] = useState(() => {
+    const now = new Date()
+    const { start, end } = monthRange(now.getFullYear(), now.getMonth() + 1)
+    return {
+      firstDayOfMonth: start,
+      lastDayOfMonth: end,
+      monthKey: start.slice(0, 7),
+      currentMonthLabel: now.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
+    }
+  })
 
   // Data queries
   const {
@@ -51,19 +60,19 @@ export function DashboardPage() {
     refetch: refetchAccounts,
   } = useAccounts()
 
+  // Server-side aggregate: summing a paginated transaction list would only count page 1
   const {
-    data: currentMonthData,
+    data: monthlyTrend,
     isLoading: txLoading,
     isError: txError,
     refetch: refetchTx,
-  } = useTransactions({
-    start_date: firstDayOfMonth,
-    end_date: lastDayOfMonth,
-  })
+  } = useMonthlyIncomeExpense({ start_date: firstDayOfMonth, end_date: lastDayOfMonth })
 
   const {
     data: recentTxData,
     isLoading: recentLoading,
+    isError: recentError,
+    refetch: refetchRecent,
   } = useTransactions({
     page: 1,
   })
@@ -71,16 +80,22 @@ export function DashboardPage() {
   const {
     data: billsData,
     isLoading: billsLoading,
+    isError: billsError,
+    refetch: refetchBills,
   } = useCurrentMonthBills()
 
   const {
     data: obligationData,
     isLoading: obligationLoading,
+    isError: obligationError,
+    refetch: refetchObligations,
   } = useObligationSummary()
 
   const {
     data: budgetData,
     isLoading: budgetLoading,
+    isError: budgetError,
+    refetch: refetchBudget,
   } = useBudgetPerformance()
 
   // Analytics data for charts — current month range
@@ -118,18 +133,12 @@ export function DashboardPage() {
   }, [obligationData])
 
   const { monthlyIncome, monthlyExpense } = useMemo(() => {
-    const list = currentMonthData?.results ?? []
-    const incomeTx = list.filter((t) => t.transaction_type === 'income')
-    const expenseTx = list.filter((t) => t.transaction_type === 'expense')
-
-    const income = sumMoney(incomeTx.map((t) => t.amount))
-    const expense = sumMoney(expenseTx.map((t) => t.amount))
-
+    const point = monthlyTrend?.find((p) => p.month === monthKey)
     return {
-      monthlyIncome: income,
-      monthlyExpense: expense,
+      monthlyIncome: new Decimal(point?.income ?? '0'),
+      monthlyExpense: new Decimal(point?.expense ?? '0'),
     }
-  }, [currentMonthData])
+  }, [monthlyTrend, monthKey])
 
   const recentTransactions = useMemo(() => {
     return (recentTxData?.results ?? []).slice(0, 5)
@@ -137,17 +146,12 @@ export function DashboardPage() {
 
   const isGlobalLoading = accountsLoading || txLoading || billsLoading || obligationLoading || budgetLoading
   const isChartsLoading = trendsLoading || categoryLoading
-  const hasError = accountsError || txError
+  const hasError = accountsError || txError || billsError || obligationError || budgetError
 
   const openQuickAdd = (tab: 'expense' | 'income' | 'transfer') => {
     setQuickAddTab(tab)
     setIsQuickAddOpen(true)
   }
-
-  // Format current month for display
-  const currentMonthLabel = useMemo(() => {
-    return now.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
-  }, [now])
 
   return (
     <div className="space-y-6">
@@ -202,6 +206,9 @@ export function DashboardPage() {
             onClick={() => {
               refetchAccounts()
               refetchTx()
+              refetchBills()
+              refetchObligations()
+              refetchBudget()
             }}
             className="inline-flex items-center gap-1 font-semibold underline hover:no-underline"
           >
@@ -416,6 +423,8 @@ export function DashboardPage() {
                   </div>
                 ))}
               </div>
+            ) : recentError ? (
+              <ErrorState message="Could not load recent transactions." onRetry={() => refetchRecent()} />
             ) : recentTransactions.length === 0 ? (
               <div className="text-center py-12 px-4">
                 <p className="text-sm font-semibold text-foreground">No transactions recorded</p>

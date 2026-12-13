@@ -5,6 +5,7 @@ from datetime import date
 from django.http import HttpResponse
 from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import action
+from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 
 from .services import (
@@ -20,14 +21,22 @@ class ReportsViewSet(viewsets.ViewSet):
 
     permission_classes = [permissions.IsAuthenticated]
 
-    def _parse_date(self, value):
-        """Parse a date from query params."""
-        if value is None:
+    def _parse_date(self, value, name='date'):
+        """Parse an optional ISO date; reject malformed values with a 400."""
+        if value in (None, ''):
             return None
         try:
-            return date.fromisoformat(value)
+            return date.fromisoformat(str(value))
         except (ValueError, TypeError):
+            raise ValidationError({name: 'Invalid date. Use YYYY-MM-DD.'})
+
+    def _parse_int(self, value, name):
+        if value in (None, ''):
             return None
+        try:
+            return int(value)
+        except (ValueError, TypeError):
+            raise ValidationError({name: 'Must be a whole number.'})
 
     @action(detail=False, methods=['get', 'post'])
     def export_csv(self, request):
@@ -48,14 +57,14 @@ class ReportsViewSet(viewsets.ViewSet):
                 except (json.JSONDecodeError, TypeError):
                     options = {}
             filters = options.get('filters', {}) if options else {}
-            start_date = self._parse_date(filters.get('start_date'))
-            end_date = self._parse_date(filters.get('end_date'))
+            start_date = self._parse_date(filters.get('start_date'), 'start_date')
+            end_date = self._parse_date(filters.get('end_date'), 'end_date')
             transaction_type = filters.get('transaction_type')
             account_id = filters.get('account_id')
             category_id = filters.get('category_id')
         else:
-            start_date = self._parse_date(request.query_params.get('start_date'))
-            end_date = self._parse_date(request.query_params.get('end_date'))
+            start_date = self._parse_date(request.query_params.get('start_date'), 'start_date')
+            end_date = self._parse_date(request.query_params.get('end_date'), 'end_date')
             transaction_type = request.query_params.get('transaction_type')
             account_id = request.query_params.get('account_id')
             category_id = request.query_params.get('category_id')
@@ -65,8 +74,8 @@ class ReportsViewSet(viewsets.ViewSet):
             start_date=start_date,
             end_date=end_date,
             transaction_type=transaction_type,
-            account_id=int(account_id) if account_id else None,
-            category_id=int(category_id) if category_id else None,
+            account_id=self._parse_int(account_id, 'account_id'),
+            category_id=self._parse_int(category_id, 'category_id'),
             options=options,
         )
 
@@ -114,6 +123,8 @@ class ReportsViewSet(viewsets.ViewSet):
         try:
             year = int(year_str)
             month = int(month_str)
+            if not (1 <= month <= 12 and 1900 <= year <= 9999):
+                raise ValueError
         except (ValueError, TypeError):
             return Response(
                 {'error': 'Invalid year or month format'},
@@ -172,6 +183,8 @@ class ReportsViewSet(viewsets.ViewSet):
         try:
             year = int(year_str)
             month = int(month_str)
+            if not (1 <= month <= 12 and 1900 <= year <= 9999):
+                raise ValueError
         except (ValueError, TypeError):
             return Response(
                 {'error': 'Invalid year or month format'},

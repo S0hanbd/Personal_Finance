@@ -1,4 +1,7 @@
+from django.conf import settings as django_settings
 from django.contrib.auth import authenticate, get_user_model
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes, throttle_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -22,6 +25,11 @@ User = get_user_model()
 @permission_classes([AllowAny])
 @throttle_classes([RegisterThrottle])
 def register_view(request):
+    if not django_settings.ALLOW_REGISTRATION:
+        return Response(
+            {'detail': 'Registration is disabled on this server.'},
+            status=status.HTTP_403_FORBIDDEN,
+        )
     serializer = RegisterSerializer(data=request.data)
     if serializer.is_valid():
         user = serializer.save()
@@ -96,6 +104,10 @@ def change_password_view(request):
                 {'current_password': 'Current password is incorrect.'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        try:
+            validate_password(serializer.validated_data['new_password1'], user=user)
+        except DjangoValidationError as err:
+            return Response({'new_password1': err.messages}, status=status.HTTP_400_BAD_REQUEST)
         user.set_password(serializer.validated_data['new_password1'])
         user.save(update_fields=['password'])
         return Response({'detail': 'Password changed successfully.'})

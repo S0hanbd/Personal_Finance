@@ -1,7 +1,7 @@
 from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
-from datetime import date
+from django.utils import timezone
 from django.db.models import Sum
 from .models import FinancialObligation
 from .serializers import FinancialObligationSerializer, PayObligationSerializer
@@ -16,15 +16,15 @@ class FinancialObligationViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         qs = FinancialObligation.objects.filter(user=self.request.user).select_related('category')
         status_param = self.request.query_params.get('status')
-        if status_param:
+        today = timezone.localdate()
+        open_statuses = ['pending', 'overdue']
+        # 'overdue' is derived from due_date, so filter on that instead of the stored value.
+        if status_param == 'overdue':
+            qs = qs.filter(status__in=open_statuses, due_date__lt=today)
+        elif status_param == 'pending':
+            qs = qs.filter(status__in=open_statuses, due_date__gte=today)
+        elif status_param:
             qs = qs.filter(status=status_param)
-
-        # Update overdue statuses on the fly for pending items
-        today = date.today()
-        pending_overdue = qs.filter(status='pending', due_date__lt=today)
-        if pending_overdue.exists():
-            pending_overdue.update(status='overdue')
-
         return qs
 
     def perform_create(self, serializer):

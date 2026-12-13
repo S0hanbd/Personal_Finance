@@ -1,3 +1,4 @@
+from django.shortcuts import get_object_or_404
 from rest_framework import viewsets, permissions
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -17,7 +18,7 @@ class ProjectViewSet(viewsets.ModelViewSet):
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
-        return Project.objects.filter(user=self.request.user).all()
+        return Project.objects.filter(user=self.request.user).prefetch_related('items')
 
     def get_serializer_class(self):
         if self.action == 'retrieve':
@@ -40,7 +41,7 @@ class ProjectViewSet(viewsets.ModelViewSet):
         )['total'] or Decimal('0')
 
         total_spent = Transaction.objects.filter(
-            user=request.user, project_item__isnull=False
+            user=request.user, project_item__isnull=False, transaction_type='expense',
         ).aggregate(total=Sum('amount'))['total'] or Decimal('0')
 
         return Response({
@@ -55,13 +56,12 @@ class ProjectItemViewSet(viewsets.ModelViewSet):
     """CRUD for project items, scoped to a project."""
 
     permission_classes = [permissions.IsAuthenticated]
-    lookup_url_kwarg = 'project_pk'
 
     def get_queryset(self):
         project_id = self.kwargs.get('project_pk')
         return ProjectItem.objects.filter(
             project_id=project_id, project__user=self.request.user
-        ).all()
+        )
 
     def get_serializer_class(self):
         if self.action == 'retrieve':
@@ -69,8 +69,8 @@ class ProjectItemViewSet(viewsets.ModelViewSet):
         return ProjectItemCreateUpdateSerializer
 
     def perform_create(self, serializer):
-        project = Project.objects.get(
-            id=self.kwargs['project_pk'], user=self.request.user
+        project = get_object_or_404(
+            Project, id=self.kwargs['project_pk'], user=self.request.user
         )
         serializer.save(project=project)
 

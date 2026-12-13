@@ -8,6 +8,8 @@ export interface Project {
   total_estimated: string
   total_spent: string
   item_count: number
+  /** Lightweight item list included in list responses (for pickers). */
+  items?: Array<Pick<ProjectItem, 'id' | 'name'>>
   created_at: string
   updated_at: string
 }

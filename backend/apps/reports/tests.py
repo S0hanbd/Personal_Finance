@@ -433,3 +433,21 @@ class TestPOSTEndpoints:
         )
         assert res.status_code == 200
         assert 'application/pdf' in res['Content-Type']
+
+
+@pytest.mark.django_db
+class TestReportRegressions:
+    @pytest.mark.parametrize('url', [
+        '/api/reports/monthly_report/?year=2026&month=13',
+        '/api/reports/budget_report/?year=2026&month=0',
+        '/api/reports/export_csv/?start_date=bad',
+        '/api/reports/export_csv/?account_id=x',
+    ])
+    def test_bad_params_are_400(self, auth_client, url):
+        assert auth_client.get(url).status_code == 400
+
+    def test_project_pdf_with_markup_in_user_text(self, user):
+        project = Project.objects.create(user=user, name='Tom & <Jerry>', description='a < b')
+        ProjectItem.objects.create(project=project, name='<b>bold', estimated_amount=Decimal('10'))
+        pdf = generate_project_report(user, project.id)
+        assert pdf.startswith(b'%PDF')

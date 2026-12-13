@@ -1,9 +1,10 @@
 import { useAuthStore } from '@/store/authStore'
 import api from '@/lib/api'
+import { resetSession } from '@/lib/queryClient'
 import type { LoginRequest, RegisterRequest } from '@/types'
 
 export function useAuth() {
-  const { user, isAuthenticated, setAuth, clearAuth } = useAuthStore()
+  const { user, isAuthenticated, setAuth } = useAuthStore()
 
   const login = async (credentials: LoginRequest) => {
     const response = await api.post('/auth/login/', credentials)
@@ -17,7 +18,7 @@ export function useAuth() {
     return response.data
   }
 
-  const logout = () => clearAuth()
+  const logout = () => resetSession()
 
   return { user, isAuthenticated, login, register, logout }
 }

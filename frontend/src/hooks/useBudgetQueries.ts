@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import api from '@/lib/api'
+import { invalidateMoney } from '@/lib/invalidate'
 import type {
   BudgetPerformance,
   PlannedPurchase,
@@ -93,12 +94,7 @@ export function useSettlePlannedPurchase() {
       const res = await api.post(`/budgets/planned-purchases/${id}/purchase/`, payload)
       return res.data
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['planned-purchases'] })
-      queryClient.invalidateQueries({ queryKey: ['budget-performance'] })
-      queryClient.invalidateQueries({ queryKey: ['accounts'] })
-      queryClient.invalidateQueries({ queryKey: ['transactions'] })
-    },
+    onSuccess: () => invalidateMoney(queryClient),
   })
 }
 

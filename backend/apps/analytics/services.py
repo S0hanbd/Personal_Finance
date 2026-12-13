@@ -3,11 +3,13 @@ from decimal import Decimal
 from typing import Any
 
 from django.db import models as db_models
-from django.db.models.functions import ExtractMonth, ExtractWeek, ExtractYear
+from django.db.models.functions import ExtractIsoYear, ExtractMonth, ExtractWeek, ExtractYear
 from django.utils import timezone
 
-from apps.transactions.models import Transaction
+from apps.transactions.models import AccountTransfer, Transaction
+from apps.transactions.services import get_balance_delta
 from apps.budgets.models import MonthlyBudget, BudgetCategory
+from apps.budgets.services import month_expense_querysets
 
 
 def _parse_date(value: Any | None) -> date | None:
@@ -27,12 +29,12 @@ def _parse_date(value: Any | None) -> date | None:
 
 def _default_start_date() -> date:
     """Default start date: 30 days ago."""
-    return timezone.now().date().replace(day=1) - timezone.timedelta(days=29)
+    return timezone.localdate().replace(day=1) - timezone.timedelta(days=29)
 
 
 def _default_end_date() -> date:
     """Default end date: today."""
-    return timezone.now().date()
+    return timezone.localdate()
 
 
 def get_monthly_income_expense(
@@ -173,8 +175,9 @@ def get_spending_trends(
 
     if granularity == 'weekly':
         # Group by ISO week using database-agnostic functions
+        # ISO week numbers must be paired with the ISO year (e.g. 2026-12-31 is 2027-W53).
         results = qs.annotate(
-            year=ExtractYear('transaction_date'),
+            year=ExtractIsoYear('transaction_date'),
             week=ExtractWeek('transaction_date'),
         ).values('year', 'week').annotate(
             total=db_models.Sum('amount')
@@ -247,48 +250,33 @@ def get_account_balance_history(
 
     results = []
     for account in accounts:
-        # Get all transactions for this account in range
-        txs = Transaction.objects.filter(
-            account=account,
-            transaction_date__gte=start_date,
-            transaction_date__lte=end_date,
-        ).values('transaction_date', 'transaction_type', 'amount').order_by('transaction_date')
-
-        # Calculate opening balance at start_date
-        # Need to sum all transactions BEFORE start_date
+        # Signed daily movements for this account: transactions plus transfers in/out.
+        deltas: dict[date, Decimal] = {}
         pre_balance = account.opening_balance
 
-        # Add transactions before start_date
-        pre_txs = Transaction.objects.filter(
-            account=account,
-            transaction_date__lt=start_date,
-        )
-        for tx_type, total in pre_txs.values('transaction_type').annotate(total=db_models.Sum('amount')):
-            if tx_type in ['income', 'borrowing', 'loan_collection']:
-                pre_balance += total or Decimal('0')
-            elif tx_type in ['expense', 'lending', 'loan_repayment']:
-                pre_balance -= total or Decimal('0')
-
-        # Build daily snapshots
-        balance = pre_balance
-        tx_by_date: dict[date, list[dict]] = {}
-        for tx in txs:
-            d = tx['transaction_date']
+        def add(d, delta):
+            nonlocal pre_balance
             if isinstance(d, datetime):
                 d = d.date()
-            tx_by_date.setdefault(d, []).append(tx)
+            if d < start_date:
+                pre_balance += delta
+            elif d <= end_date:
+                deltas[d] = deltas.get(d, Decimal('0')) + delta
 
+        txs = Transaction.objects.filter(account=account, transaction_date__lte=end_date)
+        for row in txs.values('transaction_date', 'transaction_type').annotate(total=db_models.Sum('amount')):
+            add(row['transaction_date'], get_balance_delta(row['transaction_type'], row['total'] or Decimal('0')))
+        transfers_in = AccountTransfer.objects.filter(destination_account=account, transaction_date__lte=end_date)
+        for row in transfers_in.values('transaction_date').annotate(total=db_models.Sum('amount')):
+            add(row['transaction_date'], row['total'] or Decimal('0'))
+        transfers_out = AccountTransfer.objects.filter(source_account=account, transaction_date__lte=end_date)
+        for row in transfers_out.values('transaction_date').annotate(total=db_models.Sum('amount')):
+            add(row['transaction_date'], -(row['total'] or Decimal('0')))
+
+        balance = pre_balance
         current = start_date
         while current <= end_date:
-            if current in tx_by_date:
-                for tx in tx_by_date[current]:
-                    tx_type = tx['transaction_type']
-                    amount = tx['amount'] or Decimal('0')
-                    if tx_type in ['income', 'borrowing', 'loan_collection']:
-                        balance += amount
-                    elif tx_type in ['expense', 'lending', 'loan_repayment']:
-                        balance -= amount
-
+            balance += deltas.get(current, Decimal('0'))
             results.append({
                 'date': current.isoformat(),
                 'account_id': account.id,
@@ -349,11 +337,11 @@ def get_budget_vs_actual(
         'categories': [{category: 'Food', allocated: '3000.00', actual: '2500.00', variance: '500.00'}, ...]
     }
     """
-    now = timezone.now()
+    today = timezone.localdate()
     if year is None:
-        year = now.year
+        year = today.year
     if month is None:
-        month = now.month
+        month = today.month
 
     # Get budget
     try:
@@ -362,6 +350,7 @@ def get_budget_vs_actual(
         return {
             'budget_total': '0.00',
             'actual_total': '0.00',
+            'fixed_total': '0.00',
             'categories': [],
             'has_budget': False,
         }
@@ -374,21 +363,13 @@ def get_budget_vs_actual(
         'allocated_amount',
     )
 
-    # Get actual spending for the month
-    start = date(year, month, 1)
-    if month == 12:
-        end = date(year + 1, 1, 1) - timezone.timedelta(days=1)
-    else:
-        end = date(year, month + 1, 1) - timezone.timedelta(days=1)
-
-    actuals = Transaction.objects.filter(
-        user=user,
-        transaction_date__gte=start,
-        transaction_date__lte=end,
-        transaction_type='expense',
-    ).values('category__name').annotate(
+    # Same "spent" definition as the budget page: variable spending only,
+    # recurring bill payments are reported separately as fixed_total.
+    variable_txs, fixed_txs = month_expense_querysets(user, year, month)
+    actuals = variable_txs.values('category__name').annotate(
         total=db_models.Sum('amount')
     )
+    fixed_total = fixed_txs.aggregate(total=db_models.Sum('amount'))['total'] or Decimal('0')
 
     actual_map = {row['category__name']: row['total'] or Decimal('0') for row in actuals}
 
@@ -409,7 +390,7 @@ def get_budget_vs_actual(
     for cat_name, actual in actual_map.items():
         if not any(c['category'] == cat_name for c in categories):
             categories.append({
-                'category': cat_name,
+                'category': cat_name or 'Uncategorized',
                 'allocated': '0.00',
                 'actual': str(actual.quantize(Decimal('0.01'))),
                 'variance': str((-actual).quantize(Decimal('0.01'))),
@@ -423,6 +404,7 @@ def get_budget_vs_actual(
     return {
         'budget_total': str(budget_total.quantize(Decimal('0.01'))),
         'actual_total': str(actual_total.quantize(Decimal('0.01'))),
+        'fixed_total': str(fixed_total.quantize(Decimal('0.01'))),
         'categories': categories,
         'has_budget': True,
     }

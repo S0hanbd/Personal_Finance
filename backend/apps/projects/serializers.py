@@ -25,8 +25,7 @@ class ProjectItemSerializer(serializers.ModelSerializer):
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
-        spent_qs = instance.transactions.aggregate(total=Sum('amount'))
-        actual = spent_qs['total'] or Decimal('0')
+        actual = instance.spent_amount()
         estimated = instance.estimated_amount or Decimal('0')
         remaining = estimated - actual
         percent = (actual / estimated * 100) if estimated > 0 else Decimal('0')
@@ -43,6 +42,14 @@ class ProjectItemCreateUpdateSerializer(serializers.ModelSerializer):
         read_only_fields = ('id',)
 
 
+class ProjectItemBriefSerializer(serializers.ModelSerializer):
+    """Minimal item shape for pickers (e.g. quick-add project item select)."""
+
+    class Meta:
+        model = ProjectItem
+        fields = ['id', 'name']
+
+
 class ProjectSerializer(serializers.ModelSerializer):
     total_estimated = serializers.DecimalField(
         max_digits=15, decimal_places=2, read_only=True, coerce_to_string=True
@@ -51,13 +58,14 @@ class ProjectSerializer(serializers.ModelSerializer):
         max_digits=15, decimal_places=2, read_only=True, coerce_to_string=True
     )
     item_count = serializers.IntegerField(read_only=True)
+    items = ProjectItemBriefSerializer(many=True, read_only=True)
 
     class Meta:
         model = Project
         fields = [
             'id', 'user', 'name', 'description', 'status',
             'start_date', 'end_date', 'total_estimated', 'total_spent',
-            'item_count', 'created_at', 'updated_at',
+            'item_count', 'items', 'created_at', 'updated_at',
         ]
         read_only_fields = ('id', 'user', 'created_at', 'updated_at')
 
@@ -67,10 +75,7 @@ class ProjectSerializer(serializers.ModelSerializer):
             total_estimated=Sum('estimated_amount'),
         )
         total_est = item_totals['total_estimated'] or Decimal('0')
-        from apps.transactions.models import Transaction
-        total_spent = Transaction.objects.filter(
-            project_item__project=instance
-        ).aggregate(total=Sum('amount'))['total'] or Decimal('0')
+        total_spent = instance.spent_amount()
         data['total_estimated'] = str(total_est.quantize(Decimal('0.01')))
         data['total_spent'] = str(total_spent.quantize(Decimal('0.01')))
         data['item_count'] = instance.items.count()
@@ -106,10 +111,7 @@ class ProjectDetailSerializer(serializers.ModelSerializer):
             total_estimated=Sum('estimated_amount'),
         )
         total_est = item_totals['total_estimated'] or Decimal('0')
-        from apps.transactions.models import Transaction
-        total_spent = Transaction.objects.filter(
-            project_item__project=instance
-        ).aggregate(total=Sum('amount'))['total'] or Decimal('0')
+        total_spent = instance.spent_amount()
         remaining = total_est - total_spent
         percent = (total_spent / total_est * 100) if total_est > 0 else Decimal('0')
         data['total_estimated'] = str(total_est.quantize(Decimal('0.01')))

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Check, AlertCircle } from 'lucide-react'
 import { useChangePassword } from '@/hooks/useSettingsQueries'
+import { getApiError } from '@/lib/api'
 import type { PasswordChange } from '@/types'
 
 export function PasswordSettings() {
@@ -40,8 +41,8 @@ export function PasswordSettings() {
         setNewPassword2('')
         setTimeout(() => setSuccessMessage(null), 3000)
       },
-      onError: () => {
-        setErrorMessage('Failed to change password. Please check your current password.')
+      onError: (err: unknown) => {
+        setErrorMessage(getApiError(err, 'Failed to change password. Please check your current password.'))
       },
     })
   }

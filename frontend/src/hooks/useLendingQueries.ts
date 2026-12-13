@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import api from '@/lib/api'
+import { invalidateMoney } from '@/lib/invalidate'
 import type {
   Person,
   LoanRecord,
@@ -65,11 +66,7 @@ export function useLendMoney() {
       const res = await api.post('/lending/loans/lend/', payload)
       return res.data
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['lending'] })
-      queryClient.invalidateQueries({ queryKey: ['accounts'] })
-      queryClient.invalidateQueries({ queryKey: ['transactions'] })
-    },
+    onSuccess: () => invalidateMoney(queryClient),
   })
 }
 
@@ -90,11 +87,7 @@ export function useBorrowMoney() {
       const res = await api.post('/lending/loans/borrow/', payload)
       return res.data
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['lending'] })
-      queryClient.invalidateQueries({ queryKey: ['accounts'] })
-      queryClient.invalidateQueries({ queryKey: ['transactions'] })
-    },
+    onSuccess: () => invalidateMoney(queryClient),
   })
 }
 
@@ -118,11 +111,7 @@ export function useSettleLoan() {
       })
       return res.data
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['lending'] })
-      queryClient.invalidateQueries({ queryKey: ['accounts'] })
-      queryClient.invalidateQueries({ queryKey: ['transactions'] })
-    },
+    onSuccess: () => invalidateMoney(queryClient),
   })
 }
 

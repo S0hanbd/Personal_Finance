@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { toast } from 'sonner'
 import { X, Plus, AlertCircle, ArrowRightLeft, TrendingDown, TrendingUp, Calculator, Check } from 'lucide-react'
 import Decimal from 'decimal.js'
@@ -15,6 +15,9 @@ import {
 import { useProjects } from '@/hooks/useProjectsQueries'
 import { useCalculatorInput } from '@/hooks/useCalculatorInput'
 import { cn } from '@/lib/utils'
+import { todayLocal } from '@/lib/date'
+import { formatMoney, parseMoney } from '@/lib/money'
+import { getApiError } from '@/lib/api'
 
 interface QuickAddModalProps {
   isOpen: boolean
@@ -57,7 +60,7 @@ export function QuickAddModal({
   const [incomeSourceId, setIncomeSourceId] = useState<string>('')
   const [projectItemId, setProjectItemId] = useState<string>('')
   const [description, setDescription] = useState('')
-  const [transactionDate, setTransactionDate] = useState(() => new Date().toISOString().split('T')[0])
+  const [transactionDate, setTransactionDate] = useState(todayLocal)
 
   const [showNewCategory, setShowNewCategory] = useState(false)
   const [newCategoryName, setNewCategoryName] = useState('')
@@ -81,18 +84,20 @@ export function QuickAddModal({
   const priorCategoryIdRef = useRef(categoryId)
   const priorSourceIdRef = useRef(incomeSourceId)
   const priorAccountIdRef = useRef(accountId)
+  // Synchronous guard: isPending lags one render, and the success close is delayed
+  const submittingRef = useRef(false)
 
   // --- DATA FETCHING (always called, never conditional) ---
-  const { data: accounts = [], isLoading: accountsLoading } = useAccounts()
+  const { data: allAccounts = [], isLoading: accountsLoading } = useAccounts()
+  // Closed/archived accounts cannot receive new transactions
+  const accounts = useMemo(() => allAccounts.filter((a) => a.status === 'active'), [allAccounts])
   const { data: categories = [] } = useExpenseCategories()
   const { data: sources = [] } = useIncomeSources()
   const { data: projects = [] } = useProjects()
   const projectItems = projects
     .filter((p) => p.status === 'active')
     .flatMap((p) =>
-      (p as { items?: Array<{ id: number; name: string }> } & { name: string }).items?.map(
-        (item) => ({ id: item.id, label: `${p.name} — ${item.name}` }),
-      ) ?? [],
+      (p.items ?? []).map((item) => ({ id: item.id, label: `${p.name} — ${item.name}` })),
     )
 
   const createTxMutation = useCreateTransaction()
@@ -122,6 +127,7 @@ export function QuickAddModal({
       setDescription('')
       setCategoryId('')
       setIncomeSourceId('')
+      setProjectItemId('')
       setNewCategoryName('')
       setNewSourceName('')
       setNewAccountName('')
@@ -129,7 +135,7 @@ export function QuickAddModal({
       setShowNewCategory(false)
       setShowNewSource(false)
       setShowNewAccount(false)
-      setTransactionDate(new Date().toISOString().split('T')[0])
+      setTransactionDate(todayLocal())
       setTimeout(() => amountInputRef.current?.focus(), 50)
     }
   }, [isOpen, initialTab, initialAccountId])
@@ -184,8 +190,8 @@ export function QuickAddModal({
       setNewCategoryName('')
       setShowNewCategory(false)
       setCreationError(null)
-    } catch {
-      setCreationError('Could not create category. Please try a different name.')
+    } catch (err: unknown) {
+      setCreationError(getApiError(err, 'Could not create category. Please try a different name.'))
     }
   }, [newCategoryName, createCategoryMutation])
 
@@ -210,8 +216,8 @@ export function QuickAddModal({
       setNewSourceName('')
       setShowNewSource(false)
       setCreationError(null)
-    } catch {
-      setCreationError('Could not create income source. Please try a different name.')
+    } catch (err: unknown) {
+      setCreationError(getApiError(err, 'Could not create income source. Please try a different name.'))
     }
   }, [newSourceName, createSourceMutation])
 
@@ -241,8 +247,8 @@ export function QuickAddModal({
       setNewAccountBalance('0.00')
       setShowNewAccount(false)
       setCreationError(null)
-    } catch {
-      setCreationError('Could not create account. Please check the name and try again.')
+    } catch (err: unknown) {
+      setCreationError(getApiError(err, 'Could not create account. Please check the name and try again.'))
     }
   }, [newAccountName, newAccountType, newAccountBalance, createAccountMutation])
 
@@ -256,16 +262,16 @@ export function QuickAddModal({
 
   const handleSubmit = useCallback(async (e: React.FormEvent) => {
     e.preventDefault()
+    if (isPending || submittingRef.current) return
     setErrorMessage(null)
     setSuccessMessage(null)
-    if (isPending) return
 
     const finalAmount = amountInput.isExpression
       ? (amountInput.previewValue ?? amountInput.displayValue)
       : amountInput.displayValue
 
-    const amountDecimal = new Decimal(finalAmount)
-    if (amountDecimal.isNaN() || amountDecimal.lte(0)) {
+    const amountDecimal = parseMoney(finalAmount)
+    if (amountDecimal.lte(0)) {
       setErrorMessage('Please enter a valid amount greater than zero.')
       return
     }
@@ -275,14 +281,17 @@ export function QuickAddModal({
       return
     }
 
+    if (activeTab === 'transfer' && (!destinationAccountId || destinationAccountId === accountId)) {
+      setErrorMessage('Please choose a different destination account.')
+      return
+    }
+
+    submittingRef.current = true
+    let succeeded = false
     try {
       const amountStr = amountDecimal.toFixed(2)
 
       if (activeTab === 'transfer') {
-        if (!destinationAccountId || destinationAccountId === accountId) {
-          setErrorMessage('Please choose a different destination account.')
-          return
-        }
         await createTransferMutation.mutateAsync({
           source_account: parseInt(accountId, 10),
           destination_account: parseInt(destinationAccountId, 10),
@@ -290,8 +299,8 @@ export function QuickAddModal({
           description: description.trim(),
           transaction_date: transactionDate,
         })
-        setSuccessMessage(`Transferred ৳${amountStr} successfully.`)
-        toast.success(`Transferred ৳${amountStr}`)
+        setSuccessMessage(`Transferred ${formatMoney(amountStr)} successfully.`)
+        toast.success(`Transferred ${formatMoney(amountStr)}`)
       } else {
         await createTxMutation.mutateAsync({
           account: parseInt(accountId, 10),
@@ -299,32 +308,29 @@ export function QuickAddModal({
           amount: amountStr,
           category: activeTab === 'expense' && categoryId ? parseInt(categoryId, 10) : null,
           income_source: activeTab === 'income' && incomeSourceId ? parseInt(incomeSourceId, 10) : null,
-          project_item: activeTab === 'expense' && projectItemId ? parseInt(projectItemId, 10) : null,
+          ...(activeTab === 'expense' && projectItemId ? { project_item: parseInt(projectItemId, 10) } : {}),
           description: description.trim(),
           transaction_date: transactionDate,
         })
         const typeLabel = activeTab === 'expense' ? 'Expense' : 'Income'
-        setSuccessMessage(`${typeLabel} of ৳${amountStr} saved.`)
-        toast.success(`${typeLabel} of ৳${amountStr} saved`)
+        setSuccessMessage(`${typeLabel} of ${formatMoney(amountStr)} saved.`)
+        toast.success(`${typeLabel} of ${formatMoney(amountStr)} saved`)
       }
+      succeeded = true
 
       setTimeout(() => {
+        submittingRef.current = false
         amountInput.reset()
         setDescription('')
+        setProjectItemId('')
         onClose()
       }, 600)
     } catch (err: unknown) {
-      const errorObj = err as { response?: { data?: Record<string, string[]> } }
-      if (errorObj?.response?.data) {
-        const details = Object.entries(errorObj.response.data)
-          .map(([key, msgs]) => `${key}: ${Array.isArray(msgs) ? msgs.join(', ') : msgs}`)
-          .join(' | ')
-        setErrorMessage(`Failed to save: ${details}`)
-        toast.error(`Failed to save: ${details}`)
-      } else {
-        setErrorMessage('Failed to save transaction. Please check your network and inputs.')
-        toast.error('Failed to save transaction')
-      }
+      const msg = getApiError(err, 'Failed to save transaction. Please check your inputs.')
+      setErrorMessage(`Failed to save: ${msg}`)
+      toast.error(`Failed to save: ${msg}`)
+    } finally {
+      if (!succeeded) submittingRef.current = false
     }
   }, [isPending, amountInput, accountId, destinationAccountId, activeTab, categoryId, incomeSourceId, projectItemId, description, transactionDate, createTransferMutation, createTxMutation, onClose])
 

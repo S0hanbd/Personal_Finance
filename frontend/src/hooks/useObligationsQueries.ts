@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import api from '@/lib/api'
+import { invalidateMoney } from '@/lib/invalidate'
 import type {
   FinancialObligation,
   ObligationSummaryResponse,
@@ -73,11 +74,7 @@ export function usePayObligation() {
       })
       return res.data
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['obligations'] })
-      queryClient.invalidateQueries({ queryKey: ['accounts'] })
-      queryClient.invalidateQueries({ queryKey: ['transactions'] })
-    },
+    onSuccess: () => invalidateMoney(queryClient),
   })
 }
 

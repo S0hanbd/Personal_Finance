@@ -30,11 +30,9 @@ function evaluateExpression(expr: string): string | null {
 
     // Use a safe math evaluator that only handles basic arithmetic
     const result = safeEval(sanitized)
-    if (result === null || isNaN(result) || !isFinite(result)) return null
+    if (!result.isFinite()) return null
 
-    // Format to 2 decimal places using Decimal for precision
-    const d = new Decimal(result)
-    return d.toFixed(2)
+    return result.toFixed(2)
   } catch {
     return null
   }
@@ -45,7 +43,7 @@ function evaluateExpression(expr: string): string | null {
  * Only supports +, -, *, /, parentheses, and numbers.
  * No access to any external functions or variables.
  */
-function safeEval(expr: string): number | null {
+function safeEval(expr: string): Decimal {
   let pos = 0
 
   function peek(): string | undefined {
@@ -60,34 +58,34 @@ function safeEval(expr: string): number | null {
     return false
   }
 
-  function parseExpression(): number {
+  function parseExpression(): Decimal {
     let result = parseTerm()
 
     while (peek() === '+' || peek() === '-') {
       const op = expr[pos++]
       const right = parseTerm()
-      result = op === '+' ? result + right : result - right
+      result = op === '+' ? result.plus(right) : result.minus(right)
     }
 
     return result
   }
 
-  function parseTerm(): number {
+  function parseTerm(): Decimal {
     let result = parseFactor()
 
     while (peek() === '*' || peek() === '/') {
       const op = expr[pos++]
       const right = parseFactor()
-      if (op === '/' && right === 0) throw new Error('Division by zero')
-      result = op === '*' ? result * right : result / right
+      if (op === '/' && right.isZero()) throw new Error('Division by zero')
+      result = op === '*' ? result.times(right) : result.dividedBy(right)
     }
 
     return result
   }
 
-  function parseFactor(): number {
+  function parseFactor(): Decimal {
     // Handle unary minus/plus
-    if (consume('-')) return -parseFactor()
+    if (consume('-')) return parseFactor().negated()
     if (consume('+')) return parseFactor()
 
     // Handle parentheses
@@ -106,9 +104,8 @@ function safeEval(expr: string): number | null {
     if (pos === start) throw new Error('Unexpected character')
 
     const numStr = expr.slice(start, pos)
-    const num = parseFloat(numStr)
-    if (isNaN(num)) throw new Error('Invalid number')
-    return num
+    // Decimal throws on malformed input such as "1.2.3" or "."
+    return new Decimal(numStr)
   }
 
   const result = parseExpression()

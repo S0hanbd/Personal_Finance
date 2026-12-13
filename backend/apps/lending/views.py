@@ -1,5 +1,6 @@
 from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import action
+from rest_framework.exceptions import MethodNotAllowed
 from rest_framework.response import Response
 from django.db.models import Sum, DecimalField as DjangoDecimalField
 from django.utils import timezone
@@ -44,11 +45,16 @@ class PersonViewSet(viewsets.ModelViewSet):
 
 
 class LoanRecordViewSet(viewsets.ModelViewSet):
+    # Loans change only through lend/borrow/settle so balances stay in sync.
+    http_method_names = ['get', 'post', 'head', 'options']
     serializer_class = LoanRecordSerializer
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
         return LoanRecord.objects.filter(user=self.request.user).select_related('person')
+
+    def create(self, request, *args, **kwargs):
+        raise MethodNotAllowed('POST', detail='Use the lend or borrow endpoints to create a loan.')
 
     @action(detail=False, methods=['post'], url_path='lend')
     def lend(self, request):
@@ -68,6 +74,7 @@ class LoanRecordViewSet(viewsets.ModelViewSet):
                 notes=serializer.validated_data.get('notes', ''),
                 phone=serializer.validated_data.get('phone', ''),
                 email=serializer.validated_data.get('email', ''),
+                transaction_date=serializer.validated_data.get('transaction_date'),
             )
             return Response(
                 LoanRecordSerializer(loan).data,
@@ -94,6 +101,7 @@ class LoanRecordViewSet(viewsets.ModelViewSet):
                 notes=serializer.validated_data.get('notes', ''),
                 phone=serializer.validated_data.get('phone', ''),
                 email=serializer.validated_data.get('email', ''),
+                transaction_date=serializer.validated_data.get('transaction_date'),
             )
             return Response(
                 LoanRecordSerializer(loan).data,
@@ -112,7 +120,7 @@ class LoanRecordViewSet(viewsets.ModelViewSet):
             user=request.user,
         )
         settlement_date = serializer.validated_data.get(
-            'settlement_date', timezone.now().date()
+            'settlement_date', timezone.localdate()
         )
         try:
             settlement = record_settlement(

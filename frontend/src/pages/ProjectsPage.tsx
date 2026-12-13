@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { DeleteDialog } from '@/components/shared/DeleteDialog'
+import { ErrorState } from '@/components/shared/ErrorState'
 import {
   FolderOpen,
   Plus,
@@ -24,6 +25,7 @@ import { downloadProjectReport } from '@/hooks/useReportsQueries'
 import { useCalculatorInput } from '@/hooks/useCalculatorInput'
 import { formatMoney, parseMoney } from '@/lib/money'
 import { cn } from '@/lib/utils'
+import { getApiError } from '@/lib/api'
 import type { ProjectItem } from '@/types'
 
 // ── Progress Bar ──────────────────────────────────────────────────────────────
@@ -83,7 +85,7 @@ function CreateProjectModal({ onClose }: { onClose: () => void }) {
       { name: name.trim(), description: description.trim() },
       {
         onSuccess: () => onClose(),
-        onError: () => setError('Failed to create project.'),
+        onError: (err: unknown) => setError(getApiError(err, 'Failed to create project.')),
       },
     )
   }
@@ -205,7 +207,7 @@ function AddItemModal({ projectId, onClose }: {
           resetAmount()
           onClose()
         },
-        onError: () => setError('Failed to create item.'),
+        onError: (err: unknown) => setError(getApiError(err, 'Failed to create item.')),
       },
     )
   }
@@ -347,7 +349,7 @@ function EditItemModal({ projectId, item, onClose }: {
       { projectId, itemId: item.id, name: name.trim(), estimated_amount: amount, notes: notes.trim() },
       {
         onSuccess: () => onClose(),
-        onError: () => setError('Failed to update item.'),
+        onError: (err: unknown) => setError(getApiError(err, 'Failed to update item.')),
       },
     )
   }
@@ -461,7 +463,7 @@ function ProjectDetailView({ projectId, onBack }: {
   projectId: number
   onBack: () => void
 }) {
-  const { data: project, isLoading } = useProject(projectId)
+  const { data: project, isLoading, isError, refetch } = useProject(projectId)
   const deleteItem = useDeleteProjectItem()
   const [showAddItem, setShowAddItem] = useState(false)
   const [editingItem, setEditingItem] = useState<ProjectItem | null>(null)
@@ -476,6 +478,14 @@ function ProjectDetailView({ projectId, onBack }: {
             <div key={i} className="h-24 rounded-xl bg-muted animate-pulse" />
           ))}
         </div>
+      </div>
+    )
+  }
+
+  if (isError) {
+    return (
+      <div className="rounded-xl border border-border bg-white">
+        <ErrorState message="Could not load this project." onRetry={() => refetch()} />
       </div>
     )
   }
@@ -673,7 +683,7 @@ function ProjectDetailView({ projectId, onBack }: {
 
 // ── Main Page (Hooks Wrapper) ─────────────────────────────────────────────────
 export function ProjectsPage() {
-  const { data: projects = [], isLoading } = useProjects()
+  const { data: projects = [], isLoading, isError, refetch } = useProjects()
   const { data: summary } = useProjectSummary()
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [selectedProjectId, setSelectedProjectId] = useState<number | null>(null)
@@ -764,7 +774,11 @@ export function ProjectsPage() {
       </div>
 
       {/* Project List */}
-      {isLoading ? (
+      {isError ? (
+        <div className="rounded-xl border border-border bg-white">
+          <ErrorState message="Could not load projects." onRetry={() => refetch()} />
+        </div>
+      ) : isLoading ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {[1, 2, 3, 4].map((i) => (
             <div key={i} className="h-32 rounded-xl bg-muted animate-pulse" />

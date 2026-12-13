@@ -8,6 +8,7 @@ import {
   Tooltip,
   ResponsiveContainer,
 } from 'recharts'
+import { parseLocalDate } from '@/lib/date'
 import type { SpendingTrendPoint } from '@/types/analytics'
 
 interface Props {
@@ -40,7 +41,7 @@ export function DashboardOverviewChart({ data }: Props) {
 
   // Format x-axis labels to show short date
   const formatXAxis = (value: string) => {
-    const date = new Date(value)
+    const date = parseLocalDate(value)
     return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
   }
 

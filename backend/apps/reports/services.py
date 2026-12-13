@@ -5,11 +5,13 @@ import io
 from datetime import date
 from decimal import Decimal
 from typing import Any
+from xml.sax.saxutils import escape
 
 from django.db.models import Sum
 
 from apps.transactions.models import Transaction
 from apps.budgets.models import MonthlyBudget
+from apps.budgets.services import month_expense_querysets
 from apps.projects.models import Project, ProjectItem
 
 
@@ -309,9 +311,9 @@ def generate_monthly_report(
         summary_data = [
             ['Income', 'Expense', 'Net'],
             [
-                f"৳{data['income']:.2f}",
-                f"৳{data['expense']:.2f}",
-                f"৳{data['net']:.2f}",
+                f"BDT {data['income']:.2f}",
+                f"BDT {data['expense']:.2f}",
+                f"BDT {data['net']:.2f}",
             ],
         ]
         summary_table = Table(summary_data, colWidths=[2 * inch, 2 * inch, 2 * inch])
@@ -343,7 +345,7 @@ def generate_monthly_report(
                 pct = (cat['amount'] / data['expense'] * 100) if data['expense'] > 0 else 0
                 cat_data.append([
                     cat['name'],
-                    f"৳{cat['amount']:.2f}",
+                    f"BDT {cat['amount']:.2f}",
                     f"{pct:.1f}%",
                 ])
 
@@ -407,8 +409,8 @@ def generate_monthly_report(
             for cat in data['categories'][:5]:
                 pct = (cat['amount'] / data['expense'] * 100) if data['expense'] > 0 else 0
                 bar_len = int(pct / 2)
-                bar = '█' * bar_len + '░' * (50 - bar_len)
-                chart_text.append(f"  {cat['name'][:15]:<15} |{bar}| {pct:.0f}%")
+                bar = '#' * bar_len + '.' * (50 - bar_len)
+                chart_text.append(escape(f"  {cat['name'][:15]:<15} |{bar}| {pct:.0f}%"))
             elements.append(Paragraph('Spending Distribution:', styles['Normal']))
             for line in chart_text:
                 elements.append(Paragraph(line, ParagraphStyle('chart', fontName='Courier', fontSize=7)))
@@ -451,6 +453,8 @@ def generate_budget_report(
     budget = MonthlyBudget.objects.filter(
         user=user, year=year, month=month
     ).first()
+    # Budget "spent" = variable spending; bill payments are fixed and shown separately.
+    variable_txs, fixed_txs = month_expense_querysets(user, year, month)
 
     start = date(year, month, 1)
     if month == 12:
@@ -497,25 +501,20 @@ def generate_budget_report(
     # Summary section — total budget vs actual
     if 'summary' in sections:
         total_allocated = budget.total_amount
-        qs = Transaction.objects.filter(
-            user=user,
-            transaction_type='expense',
-            transaction_date__gte=start,
-            transaction_date__lt=end,
-        )
-        qs = _apply_filters(qs, filters)
-        total_actual = qs.aggregate(total=Sum('amount'))['total'] or Decimal('0')
+        total_actual = _apply_filters(variable_txs, filters).aggregate(total=Sum('amount'))['total'] or Decimal('0')
+        fixed_total = _apply_filters(fixed_txs, filters).aggregate(total=Sum('amount'))['total'] or Decimal('0')
         remaining = total_allocated - total_actual
 
         summary_data = [
-            ['Budget', 'Spent', 'Remaining'],
+            ['Budget', 'Variable spent', 'Remaining', 'Fixed bills'],
             [
-                f"৳{total_allocated:.2f}",
-                f"৳{total_actual:.2f}",
-                f"৳{remaining:.2f}",
+                f"BDT {total_allocated:.2f}",
+                f"BDT {total_actual:.2f}",
+                f"BDT {remaining:.2f}",
+                f"BDT {fixed_total:.2f}",
             ],
         ]
-        summary_table = Table(summary_data, colWidths=[2 * inch, 2 * inch, 2 * inch])
+        summary_table = Table(summary_data, colWidths=[1.5 * inch] * 4)
         summary_table.setStyle(TableStyle([
             ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#172554')),
             ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
@@ -542,12 +541,8 @@ def generate_budget_report(
 
         for bc in budget.category_allocations.all():
             allocated = bc.allocated_amount
-            actual = Transaction.objects.filter(
-                user=user,
-                transaction_type='expense',
+            actual = variable_txs.filter(
                 category=bc.category,
-                transaction_date__gte=start,
-                transaction_date__lt=end,
             ).aggregate(total=Sum('amount'))['total'] or Decimal('0')
 
             remaining = allocated - actual
@@ -558,17 +553,17 @@ def generate_budget_report(
 
             cat_data.append([
                 bc.category.name,
-                f"৳{allocated:.2f}",
-                f"৳{actual:.2f}",
-                f"৳{remaining:.2f}",
+                f"BDT {allocated:.2f}",
+                f"BDT {actual:.2f}",
+                f"BDT {remaining:.2f}",
                 status,
             ])
 
         cat_data.append([
             'Total',
-            f"৳{total_allocated:.2f}",
-            f"৳{total_actual:.2f}",
-            f"৳{(total_allocated - total_actual):.2f}",
+            f"BDT {total_allocated:.2f}",
+            f"BDT {total_actual:.2f}",
+            f"BDT {(total_allocated - total_actual):.2f}",
             '',
         ])
 
@@ -637,18 +632,14 @@ def generate_budget_report(
         elements.append(Paragraph('Budget vs Actual Overview', styles['Heading2']))
         elements.append(Spacer(1, 8))
         for bc in budget.category_allocations.all():
-            actual = Transaction.objects.filter(
-                user=user,
-                transaction_type='expense',
+            actual = variable_txs.filter(
                 category=bc.category,
-                transaction_date__gte=start,
-                transaction_date__lt=end,
             ).aggregate(total=Sum('amount'))['total'] or Decimal('0')
             pct = (actual / bc.allocated_amount * 100) if bc.allocated_amount > 0 else 0
             bar_len = min(int(pct / 2), 50)
-            bar = '█' * bar_len + '░' * (50 - bar_len)
+            bar = '#' * bar_len + '.' * (50 - bar_len)
             elements.append(Paragraph(
-                f"  {bc.category.name[:15]:<15} |{bar}| {pct:.0f}%",
+                escape(f"  {bc.category.name[:15]:<15} |{bar}| {pct:.0f}%"),
                 ParagraphStyle('chart', fontName='Courier', fontSize=7)
             ))
         elements.append(Spacer(1, 16))
@@ -691,7 +682,7 @@ def generate_project_report(
     total_spent = Decimal('0')
 
     for item in items:
-        actual = item.transactions.aggregate(total=Sum('amount'))['total'] or Decimal('0')
+        actual = item.spent_amount()
         total_estimated += item.estimated_amount
         total_spent += actual
 
@@ -723,9 +714,9 @@ def generate_project_report(
 
     elements = []
     elements.append(Paragraph('Project Finance Report', title_style))
-    elements.append(Paragraph(project.name, subtitle_style))
+    elements.append(Paragraph(escape(project.name), subtitle_style))
     if project.description:
-        elements.append(Paragraph(project.description, styles['Normal']))
+        elements.append(Paragraph(escape(project.description), styles['Normal']))
     elements.append(Spacer(1, 6))
     elements.append(Paragraph(f"Status: {project.get_status_display()}", styles['Normal']))
     elements.append(Spacer(1, 12))
@@ -735,9 +726,9 @@ def generate_project_report(
         summary_data = [
             ['Estimated', 'Spent', 'Remaining'],
             [
-                f"৳{total_estimated:.2f}",
-                f"৳{total_spent:.2f}",
-                f"৳{(total_estimated - total_spent):.2f}",
+                f"BDT {total_estimated:.2f}",
+                f"BDT {total_spent:.2f}",
+                f"BDT {(total_estimated - total_spent):.2f}",
             ],
         ]
         summary_table = Table(summary_data, colWidths=[2 * inch, 2 * inch, 2 * inch])
@@ -762,24 +753,24 @@ def generate_project_report(
     if 'categories' in sections:
         item_data = [['Item', 'Estimated', 'Actual Spent', 'Remaining', 'Progress']]
         for item in items:
-            actual = item.transactions.aggregate(total=Sum('amount'))['total'] or Decimal('0')
+            actual = item.spent_amount()
             remaining = item.estimated_amount - actual
             pct = (actual / item.estimated_amount * 100) if item.estimated_amount > 0 else 0
             progress = f"{pct:.0f}%"
 
             item_data.append([
                 item.name,
-                f"৳{item.estimated_amount:.2f}",
-                f"৳{actual:.2f}",
-                f"৳{remaining:.2f}",
+                f"BDT {item.estimated_amount:.2f}",
+                f"BDT {actual:.2f}",
+                f"BDT {remaining:.2f}",
                 progress,
             ])
 
         item_data.append([
             'Total',
-            f"৳{total_estimated:.2f}",
-            f"৳{total_spent:.2f}",
-            f"৳{(total_estimated - total_spent):.2f}",
+            f"BDT {total_estimated:.2f}",
+            f"BDT {total_spent:.2f}",
+            f"BDT {(total_estimated - total_spent):.2f}",
             '',
         ])
 
@@ -845,12 +836,12 @@ def generate_project_report(
         elements.append(Paragraph('Item Budget Progress', styles['Heading2']))
         elements.append(Spacer(1, 8))
         for item in items:
-            actual = item.transactions.aggregate(total=Sum('amount'))['total'] or Decimal('0')
+            actual = item.spent_amount()
             pct = (actual / item.estimated_amount * 100) if item.estimated_amount > 0 else 0
             bar_len = min(int(pct / 2), 50)
-            bar = '█' * bar_len + '░' * (50 - bar_len)
+            bar = '#' * bar_len + '.' * (50 - bar_len)
             elements.append(Paragraph(
-                f"  {item.name[:15]:<15} |{bar}| {pct:.0f}%",
+                escape(f"  {item.name[:15]:<15} |{bar}| {pct:.0f}%"),
                 ParagraphStyle('chart', fontName='Courier', fontSize=7)
             ))
         elements.append(Spacer(1, 16))

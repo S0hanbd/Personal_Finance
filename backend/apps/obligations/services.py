@@ -19,8 +19,10 @@ def pay_obligation(
     """
     if obligation.status == 'paid':
         raise ValueError("This obligation has already been paid.")
+    if obligation.status == 'cancelled':
+        raise ValueError("This obligation was cancelled and cannot be paid.")
 
-    tx_date = payment_date or date.today()
+    tx_date = payment_date or timezone.localdate()
     tx_description = description or f"Obligation Payment: {obligation.name}"
 
     tx = create_transaction(

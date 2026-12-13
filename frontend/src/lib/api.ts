@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { resetSession } from '@/lib/queryClient'
 
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api',
@@ -26,7 +27,9 @@ api.interceptors.response.use(
   (res) => res,
   async (error) => {
     const originalRequest = error.config
-    if (error.response?.status === 401 && !originalRequest._retry) {
+    // A 401 from login/register means bad credentials, not an expired session
+    const isAuthEndpoint = /\/auth\/(login|register)\/?$/.test(originalRequest?.url ?? '')
+    if (error.response?.status === 401 && originalRequest && !originalRequest._retry && !isAuthEndpoint) {
       if (isRefreshing) {
         return new Promise((resolve, reject) => {
           failedQueue.push({ resolve, reject })
@@ -38,8 +41,9 @@ api.interceptors.response.use(
       isRefreshing = true
       const refreshToken = localStorage.getItem('refresh_token')
       if (!refreshToken) {
-        localStorage.removeItem('access_token')
-        localStorage.removeItem('refresh_token')
+        isRefreshing = false
+        processQueue(401)
+        resetSession()
         window.location.href = '/login'
         return Promise.reject(error)
       }
@@ -56,8 +60,7 @@ api.interceptors.response.use(
         return api(originalRequest)
       } catch (refreshError) {
         processQueue(401)
-        localStorage.removeItem('access_token')
-        localStorage.removeItem('refresh_token')
+        resetSession()
         window.location.href = '/login'
         return Promise.reject(refreshError)
       } finally {
@@ -67,5 +70,55 @@ api.interceptors.response.use(
     return Promise.reject(error)
   }
 )
+
+/** Flatten one DRF error value (string | string[] | nested object) into text. */
+function flattenErrorValue(value: unknown): string {
+  if (typeof value === 'string') return value
+  if (Array.isArray(value)) return value.map(flattenErrorValue).filter(Boolean).join(', ')
+  if (value && typeof value === 'object') {
+    return Object.values(value).map(flattenErrorValue).filter(Boolean).join(', ')
+  }
+  return ''
+}
+
+function humanizeField(field: string): string {
+  const label = field.replace(/_/g, ' ')
+  return label.charAt(0).toUpperCase() + label.slice(1)
+}
+
+/**
+ * Turn any API/network error into a short readable message.
+ * Handles DRF `{detail}`, `{error}`, field errors (`{field: [msg]}`,
+ * `non_field_errors`), and non-JSON bodies (HTML error pages, plain text).
+ */
+export function getApiError(err: unknown, fallback = 'Something went wrong. Please try again.'): string {
+  if (!axios.isAxiosError(err)) {
+    return err instanceof Error && err.message ? err.message : fallback
+  }
+  if (!err.response) return 'Network error. Check your connection and try again.'
+
+  const data: unknown = err.response.data
+  if (typeof data === 'string') {
+    // HTML error pages / plain-text bodies are not user-facing messages
+    const text = data.trim()
+    return text && text.length <= 200 && !text.startsWith('<') ? text : fallback
+  }
+  if (Array.isArray(data)) return flattenErrorValue(data) || fallback
+  if (data && typeof data === 'object') {
+    const record = data as Record<string, unknown>
+    for (const key of ['detail', 'error', 'message', 'non_field_errors']) {
+      const msg = flattenErrorValue(record[key])
+      if (msg) return msg
+    }
+    const parts = Object.entries(record)
+      .map(([field, value]) => {
+        const msg = flattenErrorValue(value)
+        return msg ? `${humanizeField(field)}: ${msg}` : ''
+      })
+      .filter(Boolean)
+    if (parts.length > 0) return parts.join(' · ')
+  }
+  return fallback
+}
 
 export default api

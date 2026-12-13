@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import api from '@/lib/api'
+import { invalidateMoney } from '@/lib/invalidate'
 import type { FinancialAccount, IncomeSource, ExpenseCategory, Transaction } from '@/types'
 
 // Helper to extract list from paginated or non-paginated responses
@@ -16,6 +17,18 @@ export function useAccounts() {
       const res = await api.get('/accounts/')
       return extractResults<FinancialAccount>(res.data)
     },
+  })
+}
+
+/** Accounts that can be used for new money movements (closed/archived excluded). */
+export function useActiveAccounts() {
+  return useQuery<FinancialAccount[], Error, FinancialAccount[]>({
+    queryKey: ['accounts'],
+    queryFn: async () => {
+      const res = await api.get('/accounts/')
+      return extractResults<FinancialAccount>(res.data)
+    },
+    select: (accounts) => accounts.filter((a) => a.status === 'active'),
   })
 }
 
@@ -41,7 +54,7 @@ export function useExpenseCategories() {
 
 export interface CreateTransactionPayload {
   account: number
-  transaction_type: 'income' | 'expense' | 'lending' | 'borrowing'
+  transaction_type: 'income' | 'expense'
   amount: string
   category?: number | null
   income_source?: number | null
@@ -57,10 +70,7 @@ export function useCreateTransaction() {
       const res = await api.post('/transactions/', payload)
       return res.data
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['accounts'] })
-      queryClient.invalidateQueries({ queryKey: ['transactions'] })
-    },
+    onSuccess: () => invalidateMoney(queryClient),
   })
 }
 
@@ -79,11 +89,7 @@ export function useCreateTransfer() {
       const res = await api.post('/transactions/transfers/', payload)
       return res.data
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['accounts'] })
-      queryClient.invalidateQueries({ queryKey: ['transfers'] })
-      queryClient.invalidateQueries({ queryKey: ['transactions'] })
-    },
+    onSuccess: () => invalidateMoney(queryClient),
   })
 }
 
