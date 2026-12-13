@@ -29,7 +29,7 @@ class TransactionViewSet(viewsets.ModelViewSet):
     ordering = ['-transaction_date', '-created_at']
 
     def get_queryset(self):
-        return Transaction.objects.filter(user=self.request.user).select_related('account', 'category', 'income_source')
+        return Transaction.objects.filter(user=self.request.user).select_related('account', 'category', 'income_source', 'project_item')
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
@@ -81,6 +81,8 @@ class ExpenseCategoryViewSet(viewsets.ModelViewSet):
 
 
 class AccountTransferViewSet(viewsets.ModelViewSet):
+    # Transfers are immutable: delete and re-create to correct one.
+    http_method_names = ['get', 'post', 'delete', 'head', 'options']
     serializer_class = AccountTransferSerializer
     permission_classes = [permissions.IsAuthenticated]
     filter_backends = [filters.OrderingFilter]

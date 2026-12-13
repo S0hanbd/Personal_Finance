@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { cn } from '@/lib/utils'
+import { toLocalISODate, todayLocal } from '@/lib/date'
 
 interface PeriodSelectorProps {
   onDateRangeChange: (start_date: string, end_date: string) => void
@@ -14,15 +15,15 @@ const quickRanges = [
   { label: 'All', all: true },
 ]
 
+/** Start date for an inclusive window of `days` days ending today. */
 function getDate(days: number): string {
   const d = new Date()
-  d.setDate(d.getDate() - days)
-  return d.toISOString().split('T')[0]
+  d.setDate(d.getDate() - (days - 1))
+  return toLocalISODate(d)
 }
 
 function getYTD(): string {
-  const d = new Date()
-  return new Date(d.getFullYear(), 0, 1).toISOString().split('T')[0]
+  return toLocalISODate(new Date(new Date().getFullYear(), 0, 1))
 }
 
 export function PeriodSelector({ onDateRangeChange }: PeriodSelectorProps) {
@@ -32,7 +33,7 @@ export function PeriodSelector({ onDateRangeChange }: PeriodSelectorProps) {
 
   const handleQuick = (label: string, range: (typeof quickRanges)[0]) => {
     setActive(label)
-    const end = new Date().toISOString().split('T')[0]
+    const end = todayLocal()
     let start: string
     if (range.all) {
       start = '2000-01-01'

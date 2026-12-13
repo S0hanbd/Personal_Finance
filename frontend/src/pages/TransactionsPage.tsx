@@ -1,13 +1,16 @@
 import { useState, useCallback } from 'react'
 import { toast } from 'sonner'
-import { Plus, Search, Filter, Trash2, ArrowRightLeft, TrendingDown, TrendingUp, AlertCircle, RefreshCw, ChevronDown, ChevronRight } from 'lucide-react'
+import { Plus, Search, Filter, Trash2, ArrowRightLeft, TrendingDown, TrendingUp, ChevronDown, ChevronRight } from 'lucide-react'
 import { useTransactions, useDeleteTransaction, type TransactionFilters } from '@/hooks/useTransactions'
 import { useAccounts } from '@/hooks/useFinanceQueries'
 import { QuickAddModal } from '@/components/transactions/QuickAddModal'
 import { ExportButton } from '@/components/shared/ExportButton'
 import { exportTransactionsCSV } from '@/hooks/useReportsQueries'
-import type { Transaction, TransactionType } from '@/types'
+import type { TransactionType } from '@/types'
 import { formatMoney } from '@/lib/money'
+import { getApiError } from '@/lib/api'
+import { DeleteDialog } from '@/components/shared/DeleteDialog'
+import { ErrorState } from '@/components/shared/ErrorState'
 
 // ── Type badge config ──────────────────────────────────────────────────────────
 const TYPE_LABELS: Record<TransactionType, string> = {
@@ -61,70 +64,6 @@ function SkeletonRow() {
       <td className="px-4 py-3 text-right"><div className="h-4 w-20 rounded bg-muted animate-pulse ml-auto" /></td>
       <td className="px-4 py-3 text-center"><div className="h-7 w-12 rounded bg-muted animate-pulse mx-auto" /></td>
     </tr>
-  )
-}
-
-// ── Delete confirmation dialog ─────────────────────────────────────────────────
-interface DeleteDialogProps {
-  transaction: Transaction
-  onConfirm: () => void
-  onCancel: () => void
-  isPending: boolean
-}
-
-function DeleteDialog({ transaction, onConfirm, onCancel, isPending }: DeleteDialogProps) {
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="delete-dialog-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
-    >
-      <div
-        className="fixed inset-0 bg-black/40 backdrop-blur-sm transition-opacity"
-        onClick={onCancel}
-        aria-hidden="true"
-      />
-      <div className="relative z-10 w-full max-w-sm rounded-xl border border-border bg-white p-6 shadow-xl">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-danger/10 text-danger">
-            <Trash2 className="h-5 w-5" />
-          </div>
-          <div>
-            <h2 id="delete-dialog-title" className="text-base font-semibold text-foreground">
-              Delete Transaction?
-            </h2>
-            <p className="text-xs text-muted-foreground">Action cannot be undone</p>
-          </div>
-        </div>
-
-        <p className="mt-3 text-sm text-muted-foreground leading-relaxed">
-          This will permanently delete the{' '}
-          <span className="font-medium text-foreground">{TYPE_LABELS[transaction.transaction_type]}</span>{' '}
-          of <span className="font-medium text-foreground">{formatMoney(transaction.amount)}</span> and
-          automatically revert the account balance.
-        </p>
-
-        <div className="mt-6 flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={onCancel}
-            disabled={isPending}
-            className="rounded-lg border border-border bg-background px-4 py-2 text-xs font-semibold text-foreground transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            onClick={onConfirm}
-            disabled={isPending}
-            className="rounded-lg bg-danger px-4 py-2 text-xs font-semibold text-white transition hover:bg-danger/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger disabled:opacity-50"
-          >
-            {isPending ? 'Deleting…' : 'Confirm Delete'}
-          </button>
-        </div>
-      </div>
-    </div>
   )
 }
 
@@ -280,6 +219,21 @@ const EMPTY_FILTERS: TransactionFilters = {
   page: 1,
 }
 
+/** Must match the backend REST_FRAMEWORK PAGE_SIZE; only used for the "x–y of n" label. */
+const PAGE_SIZE = 50
+
+function TypeBadge({ type }: { type: TransactionType }) {
+  const badgeClass = TYPE_COLORS[type] ?? 'bg-muted text-foreground border-border'
+  return (
+    <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium ${badgeClass}`}>
+      {type === 'income' && <TrendingUp className="mr-1 h-3 w-3" />}
+      {type === 'expense' && <TrendingDown className="mr-1 h-3 w-3" />}
+      {type === 'transfer' && <ArrowRightLeft className="mr-1 h-3 w-3" />}
+      {TYPE_LABELS[type] ?? type}
+    </span>
+  )
+}
+
 export function TransactionsPage() {
   const [filters, setFilters] = useState<TransactionFilters>(EMPTY_FILTERS)
   const [pendingDeleteId, setPendingDeleteId] = useState<number | null>(null)
@@ -304,8 +258,11 @@ export function TransactionsPage() {
   const transactions = data?.results ?? []
   const totalCount = data?.count ?? 0
   const currentPage = filters.page ?? 1
-  const pageSize = 20
-  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize))
+  // Trust the server's next/previous links instead of assuming a page size
+  const hasNext = Boolean(data?.next)
+  const hasPrev = currentPage > 1
+  const rangeStart = totalCount === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1
+  const rangeEnd = rangeStart === 0 ? 0 : rangeStart + transactions.length - 1
 
   const pendingTx = pendingDeleteId !== null
     ? transactions.find((t) => t.id === pendingDeleteId) ?? null
@@ -359,27 +316,96 @@ export function TransactionsPage() {
 
       {/* Content State Matrix */}
       {isError ? (
-        <div
-          role="alert"
-          className="flex flex-col items-center justify-center rounded-xl border border-destructive/20 bg-destructive/5 p-10 text-center"
-        >
-          <AlertCircle className="h-8 w-8 text-destructive mb-2" />
-          <h3 className="text-sm font-semibold text-foreground">Failed to load transactions</h3>
-          <p className="text-xs text-muted-foreground mt-1 max-w-sm">
-            There was a problem retrieving your ledger records. Check your connection or try again.
-          </p>
-          <button
-            type="button"
-            onClick={() => refetch()}
-            className="mt-4 inline-flex items-center gap-2 rounded-lg border border-border bg-white px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-muted transition"
-          >
-            <RefreshCw className="h-3.5 w-3.5" />
-            Retry
-          </button>
+        <div className="rounded-xl border border-border bg-white">
+          <ErrorState
+            title="Failed to load transactions"
+            message="There was a problem retrieving your records. Check your connection or try again."
+            onRetry={() => refetch()}
+          />
+        </div>
+      ) : !isLoading && transactions.length === 0 ? (
+        <div className="rounded-xl border border-border bg-white px-4 py-16">
+          <div className="flex flex-col items-center justify-center max-w-sm mx-auto text-center">
+            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-muted text-muted-foreground mb-3">
+              <Filter className="h-5 w-5" />
+            </div>
+            <p className="text-sm font-semibold text-foreground">
+              {hasActiveFilters ? 'No matching transactions' : 'No transactions recorded yet'}
+            </p>
+            <p className="text-xs text-muted-foreground mt-1">
+              {hasActiveFilters
+                ? 'No transactions matched your filter criteria. Try resetting filters.'
+                : 'Start tracking your cashflow by recording your first transaction.'}
+            </p>
+            {hasActiveFilters ? (
+              <button
+                type="button"
+                onClick={handleClearFilters}
+                className="mt-4 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-muted transition"
+              >
+                Clear Filters
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setIsQuickAddOpen(true)}
+                className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-electric-blue to-electric-sky px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90 transition"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Record First Transaction
+              </button>
+            )}
+          </div>
         </div>
       ) : (
         <div className="rounded-xl border border-border bg-white overflow-hidden">
-          <div className="overflow-x-auto">
+          {/* Mobile: card list (amount always visible) */}
+          <ul className="md:hidden divide-y divide-border" aria-busy={isLoading}>
+            {isLoading
+              ? Array.from({ length: 6 }).map((_, i) => (
+                  <li key={i} className="flex items-center justify-between gap-3 p-4" aria-hidden="true">
+                    <div className="space-y-2">
+                      <div className="h-4 w-32 rounded bg-muted animate-pulse" />
+                      <div className="h-3 w-24 rounded bg-muted animate-pulse" />
+                    </div>
+                    <div className="h-4 w-20 rounded bg-muted animate-pulse" />
+                  </li>
+                ))
+              : transactions.map((tx) => (
+                  <li key={tx.id} className="flex items-start justify-between gap-3 p-4">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-medium text-foreground truncate">
+                        {tx.description || tx.category_name || tx.income_source_name || TYPE_LABELS[tx.transaction_type]}
+                      </p>
+                      <p className="mt-0.5 text-xs text-muted-foreground truncate">
+                        {tx.transaction_date} · {tx.account_name}
+                        {(tx.category_name ?? tx.income_source_name) && tx.description
+                          ? ` · ${tx.category_name ?? tx.income_source_name}`
+                          : ''}
+                      </p>
+                      <div className="mt-1.5">
+                        <TypeBadge type={tx.transaction_type} />
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 flex-col items-end gap-1">
+                      <span className={`text-sm font-semibold tabular-nums whitespace-nowrap ${amountColor(tx.transaction_type)}`}>
+                        {amountSign(tx.transaction_type)}{formatMoney(tx.amount)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setPendingDeleteId(tx.id)}
+                        aria-label={`Delete transaction of ${formatMoney(tx.amount)} on ${tx.transaction_date}`}
+                        className="inline-flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground hover:bg-danger/10 hover:text-danger transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </li>
+                ))}
+          </ul>
+
+          {/* Desktop: table */}
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-border bg-muted/40 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 <tr>
@@ -395,52 +421,9 @@ export function TransactionsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border text-xs">
-                {isLoading ? (
-                  Array.from({ length: 6 }).map((_, i) => <SkeletonRow key={i} />)
-                ) : transactions.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} className="px-4 py-16 text-center">
-                      <div className="flex flex-col items-center justify-center max-w-sm mx-auto">
-                        <div className="flex h-12 w-12 items-center justify-center rounded-full bg-muted text-muted-foreground mb-3">
-                          <Filter className="h-5 w-5" />
-                        </div>
-                        <p className="text-sm font-semibold text-foreground">
-                          {hasActiveFilters ? 'No matching transactions' : 'No transactions recorded yet'}
-                        </p>
-                        <p className="text-xs text-muted-foreground mt-1 text-center">
-                          {hasActiveFilters
-                            ? 'No transactions matched your filter criteria. Try resetting filters.'
-                            : 'Start tracking your cashflow by recording your first transaction.'}
-                        </p>
-                        {hasActiveFilters ? (
-                          <button
-                            type="button"
-                            onClick={handleClearFilters}
-                            className="mt-4 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-muted transition"
-                          >
-                            Clear Filters
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => setIsQuickAddOpen(true)}
-                            className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-electric-blue to-electric-sky px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90 transition"
-                          >
-                            <Plus className="h-3.5 w-3.5" />
-                            Record First Transaction
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ) : (
-                  transactions.map((tx) => {
-                    const color = amountColor(tx.transaction_type)
-                    const sign = amountSign(tx.transaction_type)
-                    const badgeClass = TYPE_COLORS[tx.transaction_type] ?? 'bg-muted text-foreground border-border'
-                    const categoryOrSource = tx.category_name ?? tx.income_source_name ?? '—'
-
-                    return (
+                {isLoading
+                  ? Array.from({ length: 6 }).map((_, i) => <SkeletonRow key={i} />)
+                  : transactions.map((tx) => (
                       <tr
                         key={tx.id}
                         className="transition-colors hover:bg-muted/40 focus-within:bg-muted/40"
@@ -449,24 +432,19 @@ export function TransactionsPage() {
                           {tx.transaction_date}
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap">
-                          <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium ${badgeClass}`}>
-                            {tx.transaction_type === 'income' && <TrendingUp className="mr-1 h-3 w-3" />}
-                            {tx.transaction_type === 'expense' && <TrendingDown className="mr-1 h-3 w-3" />}
-                            {tx.transaction_type === 'transfer' && <ArrowRightLeft className="mr-1 h-3 w-3" />}
-                            {TYPE_LABELS[tx.transaction_type] ?? tx.transaction_type}
-                          </span>
+                          <TypeBadge type={tx.transaction_type} />
                         </td>
                         <td className="px-4 py-3 font-medium text-foreground whitespace-nowrap">
                           {tx.account_name}
                         </td>
                         <td className="px-4 py-3 text-muted-foreground whitespace-nowrap">
-                          {categoryOrSource}
+                          {tx.category_name ?? tx.income_source_name ?? '—'}
                         </td>
                         <td className="px-4 py-3 text-muted-foreground max-w-[220px] truncate" title={tx.description}>
                           {tx.description || <span className="text-muted-foreground/50 italic">None</span>}
                         </td>
-                        <td className={`px-4 py-3 text-right font-semibold tabular-nums whitespace-nowrap ${color}`}>
-                          {sign}{formatMoney(tx.amount)}
+                        <td className={`px-4 py-3 text-right font-semibold tabular-nums whitespace-nowrap ${amountColor(tx.transaction_type)}`}>
+                          {amountSign(tx.transaction_type)}{formatMoney(tx.amount)}
                         </td>
                         <td className="px-4 py-3 text-center whitespace-nowrap">
                           <button
@@ -480,36 +458,32 @@ export function TransactionsPage() {
                           </button>
                         </td>
                       </tr>
-                    )
-                  })
-                )}
+                    ))}
               </tbody>
             </table>
           </div>
 
           {/* Pagination Footer */}
-          {totalPages > 1 && (
-            <div className="flex items-center justify-between border-t border-border px-4 py-3 text-xs text-muted-foreground bg-white">
+          {!isLoading && (hasNext || hasPrev) && (
+            <div className="flex items-center justify-between gap-2 border-t border-border px-4 py-3 text-xs text-muted-foreground bg-white">
               <span>
-                Showing {transactions.length} of {totalCount} transactions
+                {rangeStart}–{rangeEnd} of {totalCount}
               </span>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  disabled={currentPage <= 1}
+                  disabled={!hasPrev}
                   onClick={() => handleFilterChange({ page: currentPage - 1 })}
-                  className="rounded-md border border-border bg-background px-2.5 py-1 text-xs font-semibold text-foreground hover:bg-muted disabled:opacity-40 transition"
+                  className="rounded-md border border-border bg-background px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-muted disabled:opacity-40 transition"
                 >
                   Previous
                 </button>
-                <span className="font-medium text-foreground">
-                  {currentPage} / {totalPages}
-                </span>
+                <span className="font-medium text-foreground">Page {currentPage}</span>
                 <button
                   type="button"
-                  disabled={currentPage >= totalPages}
+                  disabled={!hasNext}
                   onClick={() => handleFilterChange({ page: currentPage + 1 })}
-                  className="rounded-md border border-border bg-background px-2.5 py-1 text-xs font-semibold text-foreground hover:bg-muted disabled:opacity-40 transition"
+                  className="rounded-md border border-border bg-background px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-muted disabled:opacity-40 transition"
                 >
                   Next
                 </button>
@@ -522,7 +496,8 @@ export function TransactionsPage() {
       {/* Delete Confirmation Modal */}
       {pendingTx && (
         <DeleteDialog
-          transaction={pendingTx}
+          title="Delete transaction?"
+          description={`This will permanently delete the ${TYPE_LABELS[pendingTx.transaction_type] ?? pendingTx.transaction_type} of ${formatMoney(pendingTx.amount)} and revert the account balance.`}
           isPending={deleteMutation.isPending}
           onCancel={() => setPendingDeleteId(null)}
           onConfirm={() => {
@@ -530,6 +505,14 @@ export function TransactionsPage() {
               onSuccess: () => {
                 setPendingDeleteId(null)
                 toast.success('Transaction deleted')
+                // Deleting the only row on a later page would leave an empty (404) page
+                if (transactions.length === 1 && currentPage > 1) {
+                  handleFilterChange({ page: currentPage - 1 })
+                }
+              },
+              onError: (err: unknown) => {
+                setPendingDeleteId(null)
+                toast.error(getApiError(err, 'Could not delete transaction.'))
               },
             })
           }}

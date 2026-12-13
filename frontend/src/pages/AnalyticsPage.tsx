@@ -7,6 +7,7 @@ import {
   useTopCategories,
   useBudgetVsActual,
 } from '@/hooks/useAnalyticsQueries'
+import { toLocalISODate, todayLocal } from '@/lib/date'
 import { ExportButton } from '@/components/shared/ExportButton'
 import { downloadMonthlyReport } from '@/hooks/useReportsQueries'
 import { PeriodSelector } from '@/components/analytics/PeriodSelector'
@@ -19,12 +20,11 @@ import { BudgetVsActualChart } from '@/components/analytics/BudgetVsActualChart'
 import type { MonthlyTrendPoint, CategoryBreakdown, SpendingTrendPoint, BalanceHistoryPoint, TopCategoryItem, BudgetVsActualData } from '@/types/analytics'
 
 function getDefaultRange() {
-  const end = new Date()
   const start = new Date()
   start.setDate(start.getDate() - 29)
   return {
-    start_date: start.toISOString().split('T')[0],
-    end_date: end.toISOString().split('T')[0],
+    start_date: toLocalISODate(start),
+    end_date: todayLocal(),
   }
 }
 

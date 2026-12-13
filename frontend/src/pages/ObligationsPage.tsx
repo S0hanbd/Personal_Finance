@@ -17,9 +17,11 @@ import {
   useCreateObligation,
   usePayObligation,
 } from '@/hooks/useObligationsQueries'
-import { useAccounts, useExpenseCategories } from '@/hooks/useFinanceQueries'
+import { useActiveAccounts, useExpenseCategories } from '@/hooks/useFinanceQueries'
+import { getApiError } from '@/lib/api'
 import { useCalculatorInput } from '@/hooks/useCalculatorInput'
 import { formatMoney, parseMoney } from '@/lib/money'
+import { todayLocal, daysUntil } from '@/lib/date'
 import { cn } from '@/lib/utils'
 import type { FinancialObligation, ObligationPriority } from '@/types'
 
@@ -32,12 +34,7 @@ const PRIORITY_BADGES: Record<ObligationPriority, { label: string; bg: string; t
 }
 
 function getDaysRemaining(dueDateStr: string): string {
-  const today = new Date()
-  today.setHours(0, 0, 0, 0)
-  const due = new Date(dueDateStr)
-  due.setHours(0, 0, 0, 0)
-  const diffTime = due.getTime() - today.getTime()
-  const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24))
+  const diffDays = daysUntil(dueDateStr)
 
   if (diffDays < 0) return `Overdue by ${Math.abs(diffDays)} day${Math.abs(diffDays) !== 1 ? 's' : ''}`
   if (diffDays === 0) return 'Due today'
@@ -51,11 +48,13 @@ interface PayModalProps {
 }
 
 function PayObligationModal({ obligation, onClose }: PayModalProps) {
-  const { data: accounts = [] } = useAccounts()
+  const { data: accounts = [] } = useActiveAccounts()
   const payMutation = usePayObligation()
 
-  const [accountId, setAccountId] = useState(() => (accounts[0] ? String(accounts[0].id) : ''))
-  const [paymentDate, setPaymentDate] = useState(() => new Date().toISOString().split('T')[0])
+  // Accounts may load after mount: derive instead of capturing '' in state
+  const [selectedAccountId, setAccountId] = useState('')
+  const accountId = selectedAccountId || (accounts[0] ? String(accounts[0].id) : '')
+  const [paymentDate, setPaymentDate] = useState(todayLocal)
   const [description, setDescription] = useState(() => `Obligation Payment: ${obligation.name}`)
   const [error, setError] = useState<string | null>(null)
 
@@ -78,8 +77,7 @@ function PayObligationModal({ obligation, onClose }: PayModalProps) {
       {
         onSuccess: () => onClose(),
         onError: (err: unknown) => {
-          const res = (err as { response?: { data?: { error?: string } } })?.response?.data
-          setError(res?.error || 'Failed to record payment. Please try again.')
+          setError(getApiError(err, 'Failed to record payment. Please try again.'))
         },
       }
     )
@@ -262,8 +260,8 @@ function NewObligationModal({ isOpen, onClose }: NewObligationModalProps) {
           setDescription('')
           onClose()
         },
-        onError: () => {
-          setError('Failed to create obligation. Check your connection and retry.')
+        onError: (err: unknown) => {
+          setError(getApiError(err, 'Failed to create obligation. Check your connection and retry.'))
         },
       }
     )
@@ -346,7 +344,7 @@ function NewObligationModal({ isOpen, onClose }: NewObligationModalProps) {
               </div>
               {amountInput.isExpression && amountInput.previewValue && (
                 <p className="mt-1 text-[11px] font-medium text-primary" role="status" aria-live="polite">
-                  = {parseFloat(amountInput.previewValue).toLocaleString('en-BD', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ৳
+                  = {formatMoney(amountInput.previewValue)}
                 </p>
               )}
             </div>

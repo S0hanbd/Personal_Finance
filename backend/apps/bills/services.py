@@ -8,7 +8,7 @@ from .models import RecurringExpense, RecurringExpenseOccurrence
 
 
 def get_current_period() -> str:
-    today = date.today()
+    today = timezone.localdate()
     return f"{today.year:04d}-{today.month:02d}"
 
 
@@ -30,17 +30,21 @@ def generate_monthly_occurrences(user, period: str | None = None) -> list[Recurr
     year_str, month_str = period.split('-')
     year, month = int(year_str), int(month_str)
 
-    # Active bills whose start_date is not in the future of this period
+    # Active bills that have started on or before the end of this period
+    month_end = calculate_due_date(year, month, 31)
     bills = RecurringExpense.objects.filter(
         user=user,
         status='active',
-        start_date__lte=calculate_due_date(year, month, 28)
+        start_date__lte=month_end,
     )
 
     created_or_found = []
-    today = date.today()
+    today = timezone.localdate()
 
     for bill in bills:
+        # Yearly bills fall due once a year, in the month they started.
+        if bill.frequency == 'yearly' and bill.start_date.month != month:
+            continue
         due_date = calculate_due_date(year, month, bill.due_day)
 
         occurrence, created = RecurringExpenseOccurrence.objects.get_or_create(
@@ -79,7 +83,7 @@ def pay_bill_occurrence(
         raise ValueError("This bill occurrence has already been paid.")
 
     bill = occurrence.recurring_expense
-    tx_date = payment_date or date.today()
+    tx_date = payment_date or timezone.localdate()
     tx_description = description or f"Bill Payment: {bill.name} ({occurrence.period})"
 
     # Create transaction via atomic ledger service

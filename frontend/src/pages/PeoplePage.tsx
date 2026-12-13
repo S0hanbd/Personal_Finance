@@ -22,9 +22,13 @@ import {
   type BorrowMoneyPayload,
   type SettleLoanPayload,
 } from '@/hooks/useLendingQueries'
-import { useAccounts } from '@/hooks/useFinanceQueries'
+import { useActiveAccounts } from '@/hooks/useFinanceQueries'
+import { SummaryCard } from '@/components/shared/SummaryCard'
+import { ErrorState } from '@/components/shared/ErrorState'
+import { getApiError } from '@/lib/api'
 import { useCalculatorInput } from '@/hooks/useCalculatorInput'
 import { formatMoney, parseMoney } from '@/lib/money'
+import { todayLocal } from '@/lib/date'
 import { cn } from '@/lib/utils'
 import type { LoanRecord } from '@/types'
 
@@ -37,9 +41,9 @@ import type { LoanRecord } from '@/types'
 
 export function PeoplePage() {
   const { data: summary, isLoading: summaryLoading } = useLendingSummary()
-  const { data: people = [], isLoading: peopleLoading } = usePeople()
-  const { data: loans = [] } = useLoans()
-  const { data: accounts = [] } = useAccounts()
+  const { data: people = [], isLoading: peopleLoading, isError: peopleIsError, refetch: refetchPeople } = usePeople()
+  const { data: loans = [], isError: loansIsError, refetch: refetchLoans } = useLoans()
+  const { data: accounts = [] } = useActiveAccounts()
   const lendMutation = useLendMoney()
   const borrowMutation = useBorrowMoney()
   const settleMutation = useSettleLoan()
@@ -54,6 +58,8 @@ export function PeoplePage() {
       summaryLoading={summaryLoading}
       people={people}
       peopleLoading={peopleLoading}
+      loadError={peopleIsError || loansIsError}
+      onRetry={() => { refetchPeople(); refetchLoans() }}
       loans={loans}
       accounts={accounts}
       showLendModal={showLendModal}
@@ -71,11 +77,15 @@ export function PeoplePage() {
 
 // ── Content Component (NO hooks — safe for conditional rendering) ────────────
 
+type MutateOpts = { onSuccess?: () => void }
+
 interface ContentProps {
   summary: { total_lent: string; total_borrowed: string; net_position: string } | undefined
   summaryLoading: boolean
   people: Array<{ id: number; name: string; total_lent: string; total_borrowed: string }>
   peopleLoading: boolean
+  loadError: boolean
+  onRetry: () => void
   loans: LoanRecord[]
   accounts: Array<{ id: number; name: string; current_balance: string }>
   showLendModal: boolean
@@ -84,14 +94,14 @@ interface ContentProps {
   setShowBorrowModal: (v: boolean) => void
   settleLoan: LoanRecord | null
   setSettleLoan: (v: LoanRecord | null) => void
-  lendMutation: { mutate: (p: LendMoneyPayload) => void; isPending: boolean; error: Error | null }
-  borrowMutation: { mutate: (p: BorrowMoneyPayload) => void; isPending: boolean; error: Error | null }
-  settleMutation: { mutate: (p: SettleLoanPayload) => void; isPending: boolean; error: Error | null }
+  lendMutation: { mutate: (p: LendMoneyPayload, opts?: MutateOpts) => void; isPending: boolean; error: Error | null; reset: () => void }
+  borrowMutation: { mutate: (p: BorrowMoneyPayload, opts?: MutateOpts) => void; isPending: boolean; error: Error | null; reset: () => void }
+  settleMutation: { mutate: (p: SettleLoanPayload, opts?: MutateOpts) => void; isPending: boolean; error: Error | null; reset: () => void }
 }
 
 function PeoplePageContent(props: ContentProps) {
   const {
-    summary, summaryLoading, people, peopleLoading, loans, accounts,
+    summary, summaryLoading, people, peopleLoading, loadError, onRetry, loans, accounts,
     showLendModal, setShowLendModal, showBorrowModal, setShowBorrowModal,
     settleLoan, setSettleLoan, lendMutation, borrowMutation, settleMutation,
   } = props
@@ -130,24 +140,24 @@ function PeoplePageContent(props: ContentProps) {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <SummaryCard
           icon={ArrowDownCircle}
-          label="Total Lent"
-          value={summaryLoading ? '—' : formatMoney(summary?.total_lent ?? '0')}
-          color="text-success"
-          bgColor="bg-success/10"
+          title="Total Lent"
+          value={formatMoney(summary?.total_lent ?? '0')}
+          variant="success"
+          isLoading={summaryLoading}
         />
         <SummaryCard
           icon={ArrowUpCircle}
-          label="Total Borrowed"
-          value={summaryLoading ? '—' : formatMoney(summary?.total_borrowed ?? '0')}
-          color="text-warning"
-          bgColor="bg-warning/10"
+          title="Total Borrowed"
+          value={formatMoney(summary?.total_borrowed ?? '0')}
+          variant="warning"
+          isLoading={summaryLoading}
         />
         <SummaryCard
           icon={netPositive ? TrendingUp : TrendingDown}
-          label="Net Position"
-          value={summaryLoading ? '—' : formatMoney(summary?.net_position ?? '0')}
-          color={netPositive ? 'text-success' : 'text-danger'}
-          bgColor={netPositive ? 'bg-success/10' : 'bg-danger/10'}
+          title="Net Position"
+          value={formatMoney(summary?.net_position ?? '0')}
+          variant={netPositive ? 'success' : 'danger'}
+          isLoading={summaryLoading}
         />
       </div>
 
@@ -159,7 +169,9 @@ function PeoplePageContent(props: ContentProps) {
             People Directory
           </h2>
         </div>
-        {peopleLoading
+        {loadError
+          ? <ErrorState message="Could not load people and loans." onRetry={onRetry} />
+          : peopleLoading
           ? (
               <div className="p-8 text-center text-muted-foreground">
                 <div className="animate-pulse h-4 bg-muted rounded w-24 mx-auto" />
@@ -291,11 +303,15 @@ function PeoplePageContent(props: ContentProps) {
       {showLendModal && (
         <LendBorrowModal
           mode="lend"
-          onClose={() => setShowLendModal(false)}
+          onClose={() => { lendMutation.reset(); setShowLendModal(false) }}
           accounts={accounts}
           onSubmit={(data) => {
-            lendMutation.mutate(data)
-            toast.success('Money lent successfully')
+            lendMutation.mutate(data, {
+              onSuccess: () => {
+                toast.success('Money lent successfully')
+                setShowLendModal(false)
+              },
+            })
           }}
           isPending={lendMutation.isPending}
           error={lendMutation.error}
@@ -304,11 +320,15 @@ function PeoplePageContent(props: ContentProps) {
       {showBorrowModal && (
         <LendBorrowModal
           mode="borrow"
-          onClose={() => setShowBorrowModal(false)}
+          onClose={() => { borrowMutation.reset(); setShowBorrowModal(false) }}
           accounts={accounts}
           onSubmit={(data) => {
-            borrowMutation.mutate(data)
-            toast.success('Money borrowed successfully')
+            borrowMutation.mutate(data, {
+              onSuccess: () => {
+                toast.success('Money borrowed successfully')
+                setShowBorrowModal(false)
+              },
+            })
           }}
           isPending={borrowMutation.isPending}
           error={borrowMutation.error}
@@ -317,46 +337,20 @@ function PeoplePageContent(props: ContentProps) {
       {settleLoan && (
         <SettleModal
           loan={settleLoan}
-          onClose={() => setSettleLoan(null)}
+          onClose={() => { settleMutation.reset(); setSettleLoan(null) }}
           accounts={accounts}
           onSubmit={(data) => {
-            settleMutation.mutate(data)
-            toast.success('Settlement recorded')
+            settleMutation.mutate(data, {
+              onSuccess: () => {
+                toast.success('Settlement recorded')
+                setSettleLoan(null)
+              },
+            })
           }}
           isPending={settleMutation.isPending}
           error={settleMutation.error}
         />
       )}
-    </div>
-  )
-}
-
-// ── Summary Card ──────────────────────────────────────────────────────────────
-
-function SummaryCard({
-  icon: Icon,
-  label,
-  value,
-  color,
-  bgColor,
-}: {
-  icon: React.ElementType
-  label: string
-  value: string
-  color: string
-  bgColor: string
-}) {
-  return (
-    <div className="rounded-xl border border-border bg-white p-4">
-      <div className="flex items-center gap-3">
-        <div className={cn('rounded-lg p-2', bgColor)}>
-          <Icon className={cn('h-5 w-5', color)} />
-        </div>
-        <div>
-          <p className="text-xs text-muted-foreground">{label}</p>
-          <p className="text-lg font-bold tabular-nums text-foreground">{value}</p>
-        </div>
-      </div>
     </div>
   )
 }
@@ -380,7 +374,9 @@ function LendBorrowModal({
 }) {
   const amountInput = useCalculatorInput()
   const [personName, setPersonName] = useState('')
-  const [accountId, setAccountId] = useState('')
+  // Accounts may load after mount: derive instead of capturing '' in state
+  const [selectedAccountId, setAccountId] = useState('')
+  const accountId = selectedAccountId || (accounts[0] ? String(accounts[0].id) : '')
   const [dueDate, setDueDate] = useState('')
   const [notes, setNotes] = useState('')
   const [phone, setPhone] = useState('')
@@ -456,7 +452,7 @@ function LendBorrowModal({
           {error && (
             <div className="flex items-center gap-2 rounded-lg bg-danger/10 p-3 text-sm text-danger" role="alert">
               <AlertCircle className="h-4 w-4 shrink-0" />
-              {'Request failed. Please try again.'}
+              {getApiError(error, 'Request failed. Please try again.')}
             </div>
           )}
 
@@ -613,8 +609,10 @@ function SettleModal({
   error: Error | null
 }) {
   const amountInput = useCalculatorInput()
-  const [accountId, setAccountId] = useState('')
-  const [settlementDate, setSettlementDate] = useState(() => new Date().toISOString().split('T')[0])
+  // Accounts may load after mount: derive instead of capturing '' in state
+  const [selectedAccountId, setAccountId] = useState('')
+  const accountId = selectedAccountId || (accounts[0] ? String(accounts[0].id) : '')
+  const [settlementDate, setSettlementDate] = useState(todayLocal)
   const [notes, setNotes] = useState('')
   const [submitError, setSubmitError] = useState<string | null>(null)
 
@@ -692,7 +690,7 @@ function SettleModal({
           {error && (
             <div className="flex items-center gap-2 rounded-lg bg-danger/10 p-3 text-sm text-danger" role="alert">
               <AlertCircle className="h-4 w-4 shrink-0" />
-              {'Request failed. Please try again.'}
+              {getApiError(error, 'Request failed. Please try again.')}
             </div>
           )}
 

@@ -75,8 +75,35 @@ const navGroups: NavGroup[] = [
   },
 ]
 
-function NavGroupSection({ group, onClose, collapsed }: { group: NavGroup; onClose?: () => void; collapsed: boolean }) {
+/** 'dark' = on the blue desktop sidebar, 'light' = on the white mobile drawer. */
+const toneStyles = {
+  dark: {
+    active: 'bg-white/20 text-white',
+    idle: 'text-white/80 hover:bg-white/10',
+    heading: 'text-white/60 hover:text-white',
+    ring: 'focus-visible:ring-lime',
+  },
+  light: {
+    active: 'bg-electric-blue/10 text-electric-blue font-semibold',
+    idle: 'text-navy hover:bg-muted',
+    heading: 'text-muted-foreground hover:text-navy',
+    ring: 'focus-visible:ring-electric-blue',
+  },
+} as const
+
+function NavGroupSection({
+  group,
+  onClose,
+  collapsed,
+  tone = 'dark',
+}: {
+  group: NavGroup
+  onClose?: () => void
+  collapsed: boolean
+  tone?: keyof typeof toneStyles
+}) {
   const [isOpen, setIsOpen] = useState(true)
+  const t = toneStyles[tone]
 
   if (collapsed) {
     return (
@@ -89,10 +116,9 @@ function NavGroupSection({ group, onClose, collapsed }: { group: NavGroup; onClo
             className={({ isActive }) =>
               cn(
                 'flex items-center justify-center py-2 rounded-lg text-sm font-medium transition-colors',
-                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime',
-                isActive
-                  ? 'bg-white/20 text-white'
-                  : 'text-white/80 hover:bg-white/10'
+                'focus-visible:outline-none focus-visible:ring-2',
+                t.ring,
+                isActive ? t.active : t.idle
               )
             }
             title={label}
@@ -108,7 +134,10 @@ function NavGroupSection({ group, onClose, collapsed }: { group: NavGroup; onClo
     <div className="mb-1">
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className="flex w-full items-center justify-between px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-white/60 hover:text-white transition-colors"
+        className={cn(
+          'flex w-full items-center justify-between px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider transition-colors',
+          t.heading
+        )}
         aria-expanded={isOpen}
       >
         {group.label}
@@ -127,10 +156,9 @@ function NavGroupSection({ group, onClose, collapsed }: { group: NavGroup; onClo
               className={({ isActive }) =>
                 cn(
                   'flex items-center gap-3 pl-3 pr-3 py-2 rounded-lg text-sm font-medium transition-colors',
-                  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime',
-                  isActive
-                    ? 'bg-white/20 text-white'
-                    : 'text-white/80 hover:bg-white/10'
+                  'focus-visible:outline-none focus-visible:ring-2',
+                  t.ring,
+                  isActive ? t.active : t.idle
                 )
               }
             >
@@ -242,7 +270,7 @@ export function MobileNav({ isOpen, onClose }: { isOpen: boolean; onClose: () =>
           {/* Navigation */}
           <nav className="flex-1 px-3 py-4 overflow-y-auto" aria-label="Mobile navigation">
             {navGroups.map((group) => (
-              <NavGroupSection key={group.label} group={group} onClose={onClose} collapsed={false} />
+              <NavGroupSection key={group.label} group={group} onClose={onClose} collapsed={false} tone="light" />
             ))}
           </nav>
           {/* Footer */}

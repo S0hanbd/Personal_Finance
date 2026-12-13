@@ -219,3 +219,32 @@ class TestAPISummary:
         assert res.data['count'] == 1
         assert res.data['results'][0]['name'] == 'My Project'
 
+
+
+@pytest.mark.django_db
+class TestProjectRegressions:
+    def test_item_detail_uses_item_pk(self, project_setup):
+        client, user = project_setup['client'], project_setup['user']
+        project = Project.objects.create(user=user, name='P')
+        ProjectItem.objects.create(project=project, name='first')
+        item = ProjectItem.objects.create(project=project, name='second')
+        assert item.id != project.id
+        res = client.get(f'/api/projects/{project.id}/items/{item.id}/')
+        assert res.status_code == 200 and res.data['name'] == 'second'
+
+    def test_adding_item_to_foreign_project_is_404(self, project_setup, other_user):
+        foreign = Project.objects.create(user=other_user, name='Theirs')
+        res = project_setup['client'].post(f'/api/projects/{foreign.id}/items/', {'name': 'x', 'estimated_amount': '1'})
+        assert res.status_code == 404
+
+    def test_list_includes_items_and_spent_counts_only_expenses(self, project_setup):
+        client, user, account = project_setup['client'], project_setup['user'], project_setup['account']
+        project = Project.objects.create(user=user, name='P')
+        item = ProjectItem.objects.create(project=project, name='Cement', estimated_amount=Decimal('500'))
+        for tx_type in ('expense', 'income'):
+            Transaction.objects.create(user=user, account=account, transaction_type=tx_type,
+                                       amount=Decimal('100'), transaction_date='2026-12-01', project_item=item)
+        row = client.get('/api/projects/').data['results'][0]
+        assert row['items'] == [{'id': item.id, 'name': 'Cement'}]
+        assert row['total_spent'] == '100.00'
+        assert client.get('/api/projects/summary/').data['total_spent'] == '100.00'

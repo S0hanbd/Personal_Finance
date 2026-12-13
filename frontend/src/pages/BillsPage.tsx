@@ -18,9 +18,11 @@ import {
   useCreateRecurringBill,
   usePayBill,
 } from '@/hooks/useBillsQueries'
-import { useAccounts, useExpenseCategories } from '@/hooks/useFinanceQueries'
+import { useActiveAccounts, useExpenseCategories } from '@/hooks/useFinanceQueries'
+import { getApiError } from '@/lib/api'
 import { useCalculatorInput } from '@/hooks/useCalculatorInput'
 import { formatMoney, parseMoney } from '@/lib/money'
+import { todayLocal } from '@/lib/date'
 import { cn } from '@/lib/utils'
 import type { RecurringExpenseOccurrence } from '@/types'
 
@@ -31,7 +33,7 @@ interface PayBillModalProps {
 }
 
 function PayBillModal({ occurrence, onClose }: PayBillModalProps) {
-  const { data: accounts = [] } = useAccounts()
+  const { data: accounts = [] } = useActiveAccounts()
   const payMutation = usePayBill()
 
   const defaultAccountId = useMemo(() => {
@@ -41,8 +43,10 @@ function PayBillModal({ occurrence, onClose }: PayBillModalProps) {
     return accounts[0] ? String(accounts[0].id) : ''
   }, [occurrence.preferred_account_id, accounts])
 
-  const [accountId, setAccountId] = useState(defaultAccountId)
-  const [paymentDate, setPaymentDate] = useState(() => new Date().toISOString().split('T')[0])
+  // Accounts may load after mount: derive instead of capturing '' in state
+  const [selectedAccountId, setAccountId] = useState('')
+  const accountId = selectedAccountId || defaultAccountId
+  const [paymentDate, setPaymentDate] = useState(todayLocal)
   const [description, setDescription] = useState(
     () => `Bill Payment: ${occurrence.bill_name} (${occurrence.period})`
   )
@@ -70,8 +74,7 @@ function PayBillModal({ occurrence, onClose }: PayBillModalProps) {
           onClose()
         },
         onError: (err: unknown) => {
-          const res = (err as { response?: { data?: { error?: string } } })?.response?.data
-          const msg = res?.error || 'Failed to record bill payment'
+          const msg = getApiError(err, 'Failed to record bill payment')
           setError(msg)
           toast.error(msg)
         },
@@ -211,7 +214,7 @@ function NewBillModal({ isOpen, onClose }: NewBillModalProps) {
   const [description, setDescription] = useState('')
   const [error, setError] = useState<string | null>(null)
 
-  const { data: accounts = [] } = useAccounts()
+  const { data: accounts = [] } = useActiveAccounts()
   const { data: categories = [] } = useExpenseCategories()
   const createMutation = useCreateRecurringBill()
 
@@ -250,7 +253,7 @@ function NewBillModal({ isOpen, onClose }: NewBillModalProps) {
         frequency,
         category: categoryId ? Number(categoryId) : null,
         preferred_account: preferredAccountId ? Number(preferredAccountId) : null,
-        start_date: new Date().toISOString().split('T')[0],
+        start_date: todayLocal(),
         description: description.trim(),
       },
       {
@@ -261,8 +264,8 @@ function NewBillModal({ isOpen, onClose }: NewBillModalProps) {
           setDescription('')
           onClose()
         },
-        onError: () => {
-          const msg = 'Failed to create recurring bill'
+        onError: (err: unknown) => {
+          const msg = getApiError(err, 'Failed to create recurring bill')
           setError(msg)
           toast.error(msg)
         },
@@ -347,7 +350,7 @@ function NewBillModal({ isOpen, onClose }: NewBillModalProps) {
               </div>
               {amountInput.isExpression && amountInput.previewValue && (
                 <p className="mt-1 text-[11px] font-medium text-primary" role="status" aria-live="polite">
-                  = {parseFloat(amountInput.previewValue).toLocaleString('en-BD', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ৳
+                  = {formatMoney(amountInput.previewValue)}
                 </p>
               )}
             </div>

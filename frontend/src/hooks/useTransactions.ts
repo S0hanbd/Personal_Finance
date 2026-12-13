@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import api from '@/lib/api'
+import { invalidateMoney } from '@/lib/invalidate'
 import type { Transaction } from '@/types'
 
 export interface TransactionFilters {
@@ -47,10 +48,7 @@ export function useDeleteTransaction() {
     mutationFn: async (id: number) => {
       await api.delete(`/transactions/${id}/`)
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['transactions'] })
-      queryClient.invalidateQueries({ queryKey: ['accounts'] })
-    },
+    onSuccess: () => invalidateMoney(queryClient),
   })
 }
 

@@ -1,12 +1,11 @@
-from datetime import date
+from django.utils import timezone
 from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from apps.accounts.models import FinancialAccount
-from .models import MonthlyBudget, BudgetCategory, PlannedPurchase
+from .models import MonthlyBudget, PlannedPurchase
 from .serializers import (
     MonthlyBudgetSerializer,
-    BudgetCategorySerializer,
     PlannedPurchaseSerializer,
     SettlePlannedPurchaseSerializer,
 )
@@ -24,10 +23,12 @@ class MonthlyBudgetViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=['get'], url_path='performance')
     def performance(self, request):
-        today = date.today()
+        today = timezone.localdate()
         try:
             year = int(request.query_params.get('year', today.year))
             month = int(request.query_params.get('month', today.month))
+            if not 1 <= month <= 12:
+                raise ValueError
         except (ValueError, TypeError):
             return Response(
                 {'error': 'Invalid year or month parameter.'},
@@ -36,16 +37,6 @@ class MonthlyBudgetViewSet(viewsets.ModelViewSet):
 
         data = calculate_budget_performance(request.user, year, month)
         return Response(data)
-
-
-class BudgetCategoryViewSet(viewsets.ModelViewSet):
-    serializer_class = BudgetCategorySerializer
-    permission_classes = [permissions.IsAuthenticated]
-
-    def get_queryset(self):
-        return BudgetCategory.objects.filter(
-            budget__user=self.request.user
-        ).select_related('category')
 
 
 class PlannedPurchaseViewSet(viewsets.ModelViewSet):

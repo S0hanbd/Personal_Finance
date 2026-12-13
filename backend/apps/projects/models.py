@@ -1,6 +1,9 @@
 
+from decimal import Decimal
+
 from django.conf import settings
 from django.db import models
+from django.db.models import Sum
 from apps.core.models import TimeStampedModel
 
 
@@ -34,6 +37,14 @@ class Project(TimeStampedModel):
     def __str__(self):
         return self.name
 
+    def spent_amount(self) -> Decimal:
+        """Total expense transactions linked to any item of this project."""
+        from apps.transactions.models import Transaction
+        total = Transaction.objects.filter(
+            project_item__project=self, transaction_type='expense'
+        ).aggregate(total=Sum('amount'))['total']
+        return total or Decimal('0')
+
 
 class ProjectItem(TimeStampedModel):
     """A planning item within a project — e.g., 'Cement', 'Labor'."""
@@ -56,3 +67,8 @@ class ProjectItem(TimeStampedModel):
 
     def __str__(self):
         return f"{self.name} ({self.estimated_amount})"
+
+    def spent_amount(self) -> Decimal:
+        """Total expense transactions linked to this item."""
+        total = self.transactions.filter(transaction_type='expense').aggregate(total=Sum('amount'))['total']
+        return total or Decimal('0')

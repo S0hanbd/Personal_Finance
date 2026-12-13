@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { toLocalISODate, todayLocal } from '@/lib/date'
 import api from '@/lib/api'
 import type {
   MonthlyTrendPoint,
@@ -15,12 +16,11 @@ interface DateRange {
 }
 
 function defaultDateRange(): DateRange {
-  const end = new Date()
   const start = new Date()
   start.setDate(start.getDate() - 29)
   return {
-    start_date: start.toISOString().split('T')[0],
-    end_date: end.toISOString().split('T')[0],
+    start_date: toLocalISODate(start),
+    end_date: todayLocal(),
   }
 }
 

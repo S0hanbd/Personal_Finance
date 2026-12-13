@@ -96,3 +96,38 @@ class TestObligations:
 
         account.refresh_from_db()
         assert account.current_balance == Decimal('44000.00')
+
+
+@pytest.mark.django_db
+class TestObligationRegressions:
+    def test_get_does_not_write_overdue_but_reports_it(self, obligation_setup):
+        client, user = obligation_setup['client'], obligation_setup['user']
+        ob = FinancialObligation.objects.create(user=user, name='Old', amount=Decimal('5'), due_date=date(2020, 1, 1))
+        res = client.get('/api/obligations/')
+        row = res.data['results'][0]
+        assert row['is_overdue'] is True and row['status'] == 'overdue'
+        ob.refresh_from_db()
+        assert ob.status == 'pending'
+        assert len(client.get('/api/obligations/?status=overdue').data['results']) == 1
+        assert len(client.get('/api/obligations/?status=pending').data['results']) == 0
+
+    def test_status_cannot_be_set_to_paid_directly(self, obligation_setup):
+        client, user = obligation_setup['client'], obligation_setup['user']
+        ob = FinancialObligation.objects.create(user=user, name='X', amount=Decimal('5'), due_date=date(2099, 1, 1))
+        assert client.patch(f'/api/obligations/{ob.id}/', {'status': 'paid'}).status_code == 400
+        assert client.patch(f'/api/obligations/{ob.id}/', {'status': 'cancelled'}).status_code == 200
+
+    def test_cannot_pay_cancelled_obligation(self, obligation_setup):
+        client, user, account = obligation_setup['client'], obligation_setup['user'], obligation_setup['account']
+        ob = FinancialObligation.objects.create(
+            user=user, name='X', amount=Decimal('5'), due_date=date(2099, 1, 1), status='cancelled')
+        res = client.post(f'/api/obligations/{ob.id}/pay/', {'account_id': account.id})
+        assert res.status_code == 400
+        account.refresh_from_db()
+        assert account.current_balance == Decimal('50000.00')
+
+    def test_foreign_category_rejected(self, obligation_setup, other_user):
+        other_cat = ExpenseCategory.objects.create(user=other_user, name='Theirs')
+        res = obligation_setup['client'].post('/api/obligations/', {
+            'name': 'X', 'amount': '5.00', 'due_date': '2099-01-01', 'category': other_cat.id})
+        assert res.status_code == 400

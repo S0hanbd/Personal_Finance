@@ -24,9 +24,11 @@ import {
   useSettlePlannedPurchase,
   useDeletePlannedPurchase,
 } from '@/hooks/useBudgetQueries'
-import { useAccounts, useExpenseCategories } from '@/hooks/useFinanceQueries'
+import { useActiveAccounts, useExpenseCategories } from '@/hooks/useFinanceQueries'
+import { getApiError } from '@/lib/api'
 import { useCalculatorInput } from '@/hooks/useCalculatorInput'
 import { formatMoney, sumMoney, parseMoney } from '@/lib/money'
+import { todayLocal, daysUntil } from '@/lib/date'
 import { cn } from '@/lib/utils'
 import type {
   PlannedPurchase,
@@ -107,13 +109,7 @@ function getStatusBadge(status: PlannedPurchaseStatus) {
 // ── Target Date Countdown Helper ────────────────────────────────────────────
 function formatTargetCountdown(targetDateStr: string | null) {
   if (!targetDateStr) return null
-  const today = new Date()
-  today.setHours(0, 0, 0, 0)
-  const target = new Date(targetDateStr)
-  target.setHours(0, 0, 0, 0)
-
-  const diffTime = target.getTime() - today.getTime()
-  const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24))
+  const diffDays = daysUntil(targetDateStr)
 
   if (diffDays < 0) {
     return <span className="text-danger font-medium">Overdue by {Math.abs(diffDays)}d</span>
@@ -134,24 +130,28 @@ interface SettleModalProps {
 }
 
 function SettleModal({ item, onClose }: SettleModalProps) {
-  const { data: accounts = [] } = useAccounts()
+  const { data: accounts = [] } = useActiveAccounts()
   const settleMutation = useSettlePlannedPurchase()
 
-  const [accountId, setAccountId] = useState('')
+  // Accounts may load after mount: derive instead of capturing '' in state
+  const [selectedAccountId, setAccountId] = useState('')
+  const accountId = selectedAccountId || (accounts[0] ? String(accounts[0].id) : '')
   const actualAmountInput = useCalculatorInput()
-  const [paymentDate, setPaymentDate] = useState(() => new Date().toISOString().split('T')[0])
+  const { setValue: setActualAmount } = actualAmountInput
+  const [paymentDate, setPaymentDate] = useState(todayLocal)
   const [description, setDescription] = useState('')
   const [error, setError] = useState<string | null>(null)
 
+  // Re-initialise only when a different item is opened (the calculator object
+  // is a new reference every render, so it must not be a dependency)
   useEffect(() => {
     if (item) {
-      actualAmountInput.setValue(item.estimated_amount)
+      setActualAmount(item.estimated_amount)
       setDescription(`Purchased: ${item.name}`)
       setError(null)
-      const primary = accounts[0]
-      if (primary) setAccountId(String(primary.id))
+      setAccountId('')
     }
-  }, [item, accounts, actualAmountInput])
+  }, [item, setActualAmount])
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -194,8 +194,7 @@ function SettleModal({ item, onClose }: SettleModalProps) {
       })
       onClose()
     } catch (err: unknown) {
-      const e = err as { response?: { data?: { error?: string } } }
-      setError(e.response?.data?.error || 'Failed to complete purchase. Check account balance.')
+      setError(getApiError(err, 'Failed to complete purchase. Check account balance.'))
     }
   }
 
@@ -291,7 +290,7 @@ function SettleModal({ item, onClose }: SettleModalProps) {
             </div>
             {actualAmountInput.isExpression && actualAmountInput.previewValue && (
               <p className="mt-1 text-[11px] font-medium text-primary" role="status" aria-live="polite">
-                = {parseFloat(actualAmountInput.previewValue).toLocaleString('en-BD', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ৳
+                = {formatMoney(actualAmountInput.previewValue)}
               </p>
             )}
           </div>
@@ -428,8 +427,7 @@ function AddPlannedPurchaseModal({ isOpen, onClose }: AddModalProps) {
       toast.success('Planned purchase added')
       onClose()
     } catch (err: unknown) {
-      const e = err as { response?: { data?: { error?: string } } }
-      setError(e.response?.data?.error || 'Failed to create planned item.')
+      setError(getApiError(err, 'Failed to create planned item.'))
     }
   }
 
@@ -511,7 +509,7 @@ function AddPlannedPurchaseModal({ isOpen, onClose }: AddModalProps) {
             </div>
             {estimatedAmountInput.isExpression && estimatedAmountInput.previewValue && (
               <p className="mt-1 text-[11px] font-medium text-primary" role="status" aria-live="polite">
-                = {parseFloat(estimatedAmountInput.previewValue).toLocaleString('en-BD', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ৳
+                = {formatMoney(estimatedAmountInput.previewValue)}
               </p>
             )}
           </div>

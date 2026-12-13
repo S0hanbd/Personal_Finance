@@ -1,3 +1,4 @@
+import pytest
 from decimal import Decimal
 from datetime import date
 from django.contrib.auth import get_user_model
@@ -172,3 +173,57 @@ class BudgetTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn('variable_spent', response.data)
         self.assertIn('status', response.data)
+
+
+@pytest.mark.django_db
+class TestBudgetRegressions:
+    @pytest.fixture(autouse=True)
+    def _setup(self, user, auth_client, other_user):
+        self.user, self.client = user, auth_client
+        self.food = ExpenseCategory.objects.create(user=user, name='Food')
+        self.fun = ExpenseCategory.objects.create(user=user, name='Fun')
+        self.foreign = ExpenseCategory.objects.create(user=other_user, name='Theirs')
+        self.account = FinancialAccount.objects.create(user=user, name='Cash', current_balance=Decimal('1000'))
+
+    def _save(self, allocations):
+        return self.client.post('/api/budgets/monthly/', {
+            'year': 2026, 'month': 5, 'total_amount': '1000.00', 'allocations': allocations}, format='json')
+
+    def test_saving_allocations_replaces_the_set(self):
+        assert self._save([{'category_id': self.food.id, 'allocated_amount': '100'},
+                           {'category_id': self.fun.id, 'allocated_amount': '50'}]).status_code == 201
+        res = self._save([{'category_id': self.food.id, 'allocated_amount': '200'}])
+        assert res.status_code == 201
+        assert [(a['category'], a['allocated_amount']) for a in res.data['category_allocations']] == [
+            (self.food.id, '200.00')]
+
+    def test_foreign_category_is_400(self):
+        assert self._save([{'category_id': self.foreign.id, 'allocated_amount': '1'}]).status_code == 400
+
+    def test_budget_categories_route_removed(self):
+        assert self.client.get('/api/budgets/categories/').status_code == 404
+
+    def test_spent_excludes_bill_payments_everywhere(self):
+        from apps.analytics.services import get_budget_vs_actual
+        from apps.transactions.services import create_transaction
+        self._save([{'category_id': self.food.id, 'allocated_amount': '500'}])
+        create_transaction(user=self.user, account=self.account, transaction_type='expense',
+                           amount=Decimal('100'), category=self.food, transaction_date=date(2026, 5, 3))
+        bill = RecurringExpense.objects.create(user=self.user, name='Net', amount=Decimal('300'),
+                                               category=self.food, start_date=date(2026, 1, 1))
+        occ = RecurringExpenseOccurrence.objects.create(
+            recurring_expense=bill, period='2026-05', due_date=date(2026, 5, 5), amount=Decimal('300'))
+        pay_bill_occurrence(occ, self.account, payment_date=date(2026, 5, 5))
+
+        perf = calculate_budget_performance(self.user, 2026, 5)
+        bva = get_budget_vs_actual(self.user, 2026, 5)
+        assert perf['variable_spent'] == bva['actual_total'] == '100.00'
+        assert perf['fixed_spent'] == bva['fixed_total'] == '300.00'
+
+    def test_planned_purchase_status_cannot_jump_to_purchased(self):
+        pp = PlannedPurchase.objects.create(user=self.user, name='Phone', estimated_amount=Decimal('10'))
+        url = f'/api/budgets/planned-purchases/{pp.id}/'
+        assert self.client.patch(url, {'status': 'purchased'}).status_code == 400
+        assert self.client.patch(url, {'status': 'saving'}).status_code == 200
+        pp.refresh_from_db()
+        assert pp.status == 'saving'

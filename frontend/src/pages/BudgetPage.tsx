@@ -24,6 +24,7 @@ import { downloadBudgetReport } from '@/hooks/useReportsQueries'
 import { useExpenseCategories } from '@/hooks/useFinanceQueries'
 import { useCalculatorInput } from '@/hooks/useCalculatorInput'
 import { formatMoney, parseMoney } from '@/lib/money'
+import { getApiError } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import type { CategoryBudgetStats, BudgetStatus } from '@/types'
 
@@ -72,6 +73,19 @@ function getStatusBadge(status: BudgetStatus | 'normal' | 'warning' | 'exceeded'
         </span>
       )
   }
+}
+
+/** Spending in a category with no allocation is "unbudgeted", not "exceeded". */
+function isUnbudgeted(cat: CategoryBudgetStats): boolean {
+  return parseMoney(cat.allocated_amount).isZero()
+}
+
+function UnbudgetedBadge() {
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted px-2.5 py-0.5 text-xs font-medium text-slate-600">
+      Unbudgeted
+    </span>
+  )
 }
 
 function getProgressColor(status: BudgetStatus | 'normal' | 'warning' | 'exceeded') {
@@ -162,7 +176,7 @@ function SetBudgetModal({
     }
 
     const payloadAllocations = Object.entries(allocations)
-      .filter(([_, amt]) => amt && parseFloat(amt) > 0)
+      .filter(([, amt]) => amt && parseMoney(amt).gt(0))
       .map(([catId, amt]) => ({
         category_id: parseInt(catId, 10),
         allocated_amount: amt,
@@ -179,8 +193,7 @@ function SetBudgetModal({
       toast.success('Budget saved successfully')
       onClose()
     } catch (err: unknown) {
-      const e = err as { response?: { data?: { error?: string } } }
-      setError(e.response?.data?.error || 'Failed to save monthly budget. Please check your inputs.')
+      setError(getApiError(err, 'Failed to save monthly budget. Please check your inputs.'))
     }
   }
 
@@ -247,7 +260,7 @@ function SetBudgetModal({
             </div>
             {totalAmountInput.isExpression && totalAmountInput.previewValue && (
               <p className="mt-1 text-[11px] font-medium text-primary" role="status" aria-live="polite">
-                = {parseFloat(totalAmountInput.previewValue).toLocaleString('en-BD', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ৳
+                = {formatMoney(totalAmountInput.previewValue)}
               </p>
             )}
             <p className="text-[11px] text-muted-foreground mt-1">
@@ -539,7 +552,7 @@ export function BudgetPage() {
               <span className="text-xs font-medium text-muted-foreground">Budget Remaining</span>
               <p
                 className={`text-xl font-bold tabular-nums ${
-                  parseFloat(performance.remaining_budget) >= 0
+                  parseMoney(performance.remaining_budget).gte(0)
                     ? 'text-success'
                     : 'text-danger'
                 }`}
@@ -608,7 +621,7 @@ export function BudgetPage() {
                     <div className="flex items-center justify-between text-xs">
                       <div className="flex items-center gap-2">
                         <span className="font-semibold text-foreground">{cat.category_name}</span>
-                        {getStatusBadge(cat.status)}
+                        {isUnbudgeted(cat) ? <UnbudgetedBadge /> : getStatusBadge(cat.status)}
                       </div>
                       <div className="text-right">
                         <span className="font-bold text-foreground tabular-nums">
@@ -623,10 +636,10 @@ export function BudgetPage() {
 
                     <div className="w-full bg-muted rounded-full h-2 overflow-hidden">
                       <div
-                        className={`h-full transition-all duration-300 rounded-full ${getProgressColor(
-                          cat.status
-                        )}`}
-                        style={{ width: `${Math.min(cat.percentage_used, 100)}%` }}
+                        className={`h-full transition-all duration-300 rounded-full ${
+                          isUnbudgeted(cat) ? 'bg-slate-300' : getProgressColor(cat.status)
+                        }`}
+                        style={{ width: `${isUnbudgeted(cat) ? 0 : Math.min(cat.percentage_used, 100)}%` }}
                       />
                     </div>
                   </div>

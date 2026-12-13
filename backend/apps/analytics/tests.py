@@ -267,3 +267,38 @@ class TestAPIEndpoints:
         res = api_client.get('/api/analytics/monthly_trend/')
         assert res.status_code in [401, 403]
 
+
+
+@pytest.mark.django_db
+class TestAnalyticsRegressions:
+    @pytest.mark.parametrize('url', [
+        '/api/analytics/monthly_trend/?start_date=nope',
+        '/api/analytics/top_categories/?limit=abc',
+        '/api/analytics/budget_vs_actual/?year=2026&month=13',
+        '/api/analytics/budget_vs_actual/?year=x',
+    ])
+    def test_bad_params_are_400(self, auth_client, url):
+        assert auth_client.get(url).status_code == 400
+
+    def test_balance_history_includes_transfers(self, user):
+        from apps.transactions.services import create_transfer
+        a = FinancialAccount.objects.create(user=user, name='A', opening_balance=Decimal('100'),
+                                            current_balance=Decimal('100'))
+        b = FinancialAccount.objects.create(user=user, name='B')
+        create_transfer(user=user, source_account=a, destination_account=b, amount=Decimal('40'),
+                        transaction_date=date(2026, 6, 2))
+        rows = get_account_balance_history(user, start_date=date(2026, 6, 1), end_date=date(2026, 6, 3))
+        last = {r['account_name']: r['balance'] for r in rows if r['date'] == '2026-06-03'}
+        assert last == {'A': '60.00', 'B': '40.00'}
+        # Transfers before the window feed the starting balance.
+        rows = get_account_balance_history(user, start_date=date(2026, 6, 5), end_date=date(2026, 6, 5))
+        assert {r['account_name']: r['balance'] for r in rows} == {'A': '60.00', 'B': '40.00'}
+
+    def test_weekly_trend_uses_iso_year(self, user):
+        acc = FinancialAccount.objects.create(user=user, name='A')
+        # 2024-12-30 belongs to ISO week 2025-W01.
+        Transaction.objects.create(user=user, account=acc, transaction_type='expense',
+                                   amount=Decimal('10'), transaction_date=date(2024, 12, 30))
+        rows = get_spending_trends(user, start_date=date(2024, 12, 1), end_date=date(2025, 1, 5),
+                                   granularity='weekly')
+        assert rows == [{'date': '2025-W01', 'amount': '10.00'}]

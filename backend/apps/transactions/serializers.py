@@ -1,5 +1,9 @@
 from rest_framework import serializers
+from apps.accounts.models import FinancialAccount
+from apps.core.fields import UserOwnedPrimaryKeyRelatedField
+from apps.projects.models import ProjectItem
 from .models import Transaction, IncomeSource, ExpenseCategory, AccountTransfer
+from .services import USER_EDITABLE_TYPES
 
 
 class IncomeSourceSerializer(serializers.ModelSerializer):
@@ -17,10 +21,20 @@ class ExpenseCategorySerializer(serializers.ModelSerializer):
 
 
 class TransactionSerializer(serializers.ModelSerializer):
+    account = UserOwnedPrimaryKeyRelatedField(queryset=FinancialAccount.objects.all())
+    category = UserOwnedPrimaryKeyRelatedField(
+        queryset=ExpenseCategory.objects.all(), required=False, allow_null=True
+    )
+    income_source = UserOwnedPrimaryKeyRelatedField(
+        queryset=IncomeSource.objects.all(), required=False, allow_null=True
+    )
+    project_item = UserOwnedPrimaryKeyRelatedField(
+        user_field='project__user', queryset=ProjectItem.objects.all(),
+        required=False, allow_null=True,
+    )
     account_name = serializers.CharField(source='account.name', read_only=True)
     category_name = serializers.CharField(source='category.name', read_only=True)
     income_source_name = serializers.CharField(source='income_source.name', read_only=True)
-    project_item = serializers.IntegerField(required=False, allow_null=True, write_only=True)
     project_item_name = serializers.CharField(
         source='project_item.name', read_only=True, default=None
     )
@@ -35,24 +49,19 @@ class TransactionSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("Amount must be strictly positive.")
         return value
 
-    def validate_project_item(self, value):
-        if value is not None:
-            from apps.projects.models import ProjectItem
-            try:
-                item = ProjectItem.objects.get(id=value)
-            except ProjectItem.DoesNotExist:
-                raise serializers.ValidationError("Invalid project item.")
-            if self.context.get('request'):
-                user = self.context['request'].user
-                if item.project.user != user:
-                    raise serializers.ValidationError(
-                        "This project item does not belong to your projects."
-                    )
-            return item
-        return None
+    def validate_transaction_type(self, value):
+        # Loans and transfers have dedicated endpoints that keep their records in sync.
+        if value not in USER_EDITABLE_TYPES:
+            raise serializers.ValidationError(
+                "Only income and expense can be recorded here. "
+                "Use Transfers or People for other movements."
+            )
+        return value
 
 
 class AccountTransferSerializer(serializers.ModelSerializer):
+    source_account = UserOwnedPrimaryKeyRelatedField(queryset=FinancialAccount.objects.all())
+    destination_account = UserOwnedPrimaryKeyRelatedField(queryset=FinancialAccount.objects.all())
     source_account_name = serializers.CharField(source='source_account.name', read_only=True)
     destination_account_name = serializers.CharField(source='destination_account.name', read_only=True)
 

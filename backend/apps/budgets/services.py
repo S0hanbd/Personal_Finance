@@ -14,6 +14,25 @@ def format_decimal(val) -> str:
     return f"{Decimal(str(val)):.2f}"
 
 
+def month_expense_querysets(user, year: int, month: int):
+    """Split a month's expenses into (variable, fixed) querysets.
+
+    Single definition of budget "spent": variable spending counts against the
+    budget; recurring bill payments are fixed costs reported separately.
+    Used by the budget page, analytics budget_vs_actual and the budget PDF.
+    """
+    expense_txs = Transaction.objects.filter(
+        user=user,
+        transaction_type='expense',
+        transaction_date__year=year,
+        transaction_date__month=month,
+    )
+    return (
+        expense_txs.filter(bill_occurrence__isnull=True),
+        expense_txs.filter(bill_occurrence__isnull=False),
+    )
+
+
 def calculate_budget_performance(user, year: int, month: int):
     """
     Computes performance for a user's budget in a given year/month.
@@ -28,17 +47,7 @@ def calculate_budget_performance(user, year: int, month: int):
     except MonthlyBudget.DoesNotExist:
         budget = None
 
-    # Base query for all expenses in this period
-    expense_txs = Transaction.objects.filter(
-        user=user,
-        transaction_type='expense',
-        transaction_date__year=year,
-        transaction_date__month=month
-    )
-
-    # Variable expenses (excluding automated recurring bills)
-    variable_txs = expense_txs.filter(bill_occurrence__isnull=True)
-    fixed_txs = expense_txs.filter(bill_occurrence__isnull=False)
+    variable_txs, fixed_txs = month_expense_querysets(user, year, month)
 
     var_spent_agg = Decimal(str(variable_txs.aggregate(total=Sum('amount'))['total'] or '0.00'))
     fixed_spent_agg = Decimal(str(fixed_txs.aggregate(total=Sum('amount'))['total'] or '0.00'))
@@ -143,9 +152,11 @@ def settle_planned_purchase(
     """
     if planned_item.status == 'purchased':
         raise ValueError("This planned purchase has already been completed.")
+    if planned_item.status == 'cancelled':
+        raise ValueError("This planned purchase was cancelled. Reopen it before buying.")
 
     amount = actual_amount if actual_amount is not None else Decimal(str(planned_item.estimated_amount))
-    tx_date = payment_date or date.today()
+    tx_date = payment_date or timezone.localdate()
     tx_desc = description or f"Planned Purchase: {planned_item.name}"
 
     tx = create_transaction(

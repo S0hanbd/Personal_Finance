@@ -1,9 +1,21 @@
 from decimal import Decimal
 from django.db import transaction as db_transaction
 from django.core.exceptions import ValidationError
+from django.utils import timezone
 from apps.accounts.models import FinancialAccount
 from apps.transactions.services import create_transaction
 from .models import Person, LoanRecord, LoanSettlement
+
+
+def _get_or_create_person(user, person_name: str, *, phone: str = "", email: str = "") -> Person:
+    """Find this user's person by name (case-insensitive) or create one."""
+    name = person_name.strip()
+    if not name:
+        raise ValidationError({'person_name': 'Name is required.'})
+    person = Person.objects.filter(user=user, name__iexact=name).first()
+    if person is None:
+        person = Person.objects.create(user=user, name=name, phone=phone, email=email)
+    return person
 
 
 @db_transaction.atomic
@@ -17,19 +29,13 @@ def lend_money(
     notes: str = "",
     phone: str = "",
     email: str = "",
+    transaction_date=None,
 ) -> LoanRecord:
     """Lend money to a person. Creates a 'lending' transaction that deducts the account."""
     if amount <= Decimal('0.00'):
         raise ValidationError({'amount': 'Amount must be greater than zero.'})
 
-    person, _ = Person.objects.get_or_create(
-        user=user,
-        defaults={
-            'name': person_name.strip(),
-            'phone': phone,
-            'email': email,
-        },
-    )
+    person = _get_or_create_person(user, person_name, phone=phone, email=email)
 
     loan = LoanRecord.objects.create(
         user=user,
@@ -41,26 +47,18 @@ def lend_money(
         notes=notes,
     )
 
-    tx = create_transaction(
+    create_transaction(
         user=user,
         account=account,
         transaction_type='lending',
         amount=amount,
-        transaction_date=due_date or loan.created_at.date(),
+        transaction_date=transaction_date or timezone.localdate(),
         description=f"Lent to {person.name}: {notes}",
     )
 
     person = Person.objects.select_for_update().get(id=person.id)
     person.total_lent += amount
     person.save(update_fields=['total_lent', 'updated_at'])
-
-    LoanSettlement.objects.create(
-        loan=loan,
-        transaction=tx,
-        amount=amount,
-        settlement_date=tx.transaction_date,
-        notes=notes,
-    )
 
     return loan
 
@@ -76,19 +74,13 @@ def borrow_money(
     notes: str = "",
     phone: str = "",
     email: str = "",
+    transaction_date=None,
 ) -> LoanRecord:
     """Borrow money from a person. Creates a 'borrowing' transaction that adds to the account."""
     if amount <= Decimal('0.00'):
         raise ValidationError({'amount': 'Amount must be greater than zero.'})
 
-    person, _ = Person.objects.get_or_create(
-        user=user,
-        defaults={
-            'name': person_name.strip(),
-            'phone': phone,
-            'email': email,
-        },
-    )
+    person = _get_or_create_person(user, person_name, phone=phone, email=email)
 
     loan = LoanRecord.objects.create(
         user=user,
@@ -100,26 +92,18 @@ def borrow_money(
         notes=notes,
     )
 
-    tx = create_transaction(
+    create_transaction(
         user=user,
         account=account,
         transaction_type='borrowing',
         amount=amount,
-        transaction_date=due_date or loan.created_at.date(),
+        transaction_date=transaction_date or timezone.localdate(),
         description=f"Borrowed from {person.name}: {notes}",
     )
 
     person = Person.objects.select_for_update().get(id=person.id)
     person.total_borrowed += amount
     person.save(update_fields=['total_borrowed', 'updated_at'])
-
-    LoanSettlement.objects.create(
-        loan=loan,
-        transaction=tx,
-        amount=amount,
-        settlement_date=tx.transaction_date,
-        notes=notes,
-    )
 
     return loan
 

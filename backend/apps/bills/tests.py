@@ -130,3 +130,19 @@ class TestBills:
 
         account.refresh_from_db()
         assert account.current_balance == Decimal('18800.00')
+
+
+@pytest.mark.django_db
+class TestBillGenerationRegressions:
+    def test_yearly_bill_only_in_start_month_and_not_before_start(self, user):
+        RecurringExpense.objects.create(
+            user=user, name='Insurance', amount=Decimal('1200'), frequency='yearly',
+            start_date=date(2026, 3, 15), due_day=15)
+        RecurringExpense.objects.create(
+            user=user, name='Rent', amount=Decimal('100'), start_date=date(2026, 3, 30), due_day=1)
+        def names(period):
+            return sorted(o.recurring_expense.name for o in generate_monthly_occurrences(user, period))
+        assert names('2026-02') == []
+        assert names('2026-03') == ['Insurance', 'Rent']
+        assert names('2026-04') == ['Rent']
+        assert names('2027-03') == ['Insurance', 'Rent']
