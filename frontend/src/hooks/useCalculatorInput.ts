@@ -179,8 +179,9 @@ export function useCalculatorInput({
   }, [displayValue, isExpression, onEvaluated])
 
   const handleKeyDown = useCallback((e: React.KeyboardEvent<HTMLInputElement>) => {
+    // Resolve the expression but let Enter fall through to submit the form;
+    // submit handlers read `resolvedValue`, so the evaluated amount is used.
     if (e.key === 'Enter') {
-      e.preventDefault()
       const result = evaluateExpression(displayValue)
       if (result !== null && isExpression) {
         setDisplayValue(result)
@@ -202,10 +203,13 @@ export function useCalculatorInput({
 
   // The value to submit — only return a clean number, not an expression
   const evaluatedValue = isExpression ? '' : displayValue
+  // What a submit should use: the evaluated expression, or the plain input
+  const resolvedValue = isExpression ? (previewValue ?? displayValue) : displayValue
 
   return {
     displayValue,
     evaluatedValue,
+    resolvedValue,
     isExpression,
     previewValue,
     handleChange,

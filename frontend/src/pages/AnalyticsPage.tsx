@@ -88,11 +88,11 @@ function AnalyticsPageContent({
     <div className="space-y-6">
       <div className="flex flex-col gap-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <h1 className="text-2xl font-bold text-navy">Financial Analytics</h1>
+          <h1 className="text-2xl font-bold text-foreground">Financial analytics</h1>
           <ExportButton
             options={[
               {
-                label: 'Monthly Report (PDF)',
+                label: 'Monthly report (PDF)',
                 icon: 'pdf',
                 onClick: async () => {
                   const now = new Date()
@@ -106,7 +106,7 @@ function AnalyticsPageContent({
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <ChartCard title="Monthly Income vs Expense">
+        <ChartCard title="Monthly income vs expense">
           {isLoadingMonthly ? (
             <div className="flex items-center justify-center h-64 animate-pulse">
               <div className="h-4 bg-muted rounded w-1/2" />
@@ -120,7 +120,7 @@ function AnalyticsPageContent({
           )}
         </ChartCard>
 
-        <ChartCard title="Spending by Category">
+        <ChartCard title="Spending by category">
           {isLoadingCategory ? (
             <div className="flex items-center justify-center h-64 animate-pulse">
               <div className="h-4 bg-muted rounded w-1/2" />
@@ -134,7 +134,7 @@ function AnalyticsPageContent({
           )}
         </ChartCard>
 
-        <ChartCard title="Spending Trends">
+        <ChartCard title="Spending trends">
           {isLoadingTrends ? (
             <div className="flex items-center justify-center h-64 animate-pulse">
               <div className="h-4 bg-muted rounded w-1/2" />
@@ -148,7 +148,7 @@ function AnalyticsPageContent({
           )}
         </ChartCard>
 
-        <ChartCard title="Account Balance History">
+        <ChartCard title="Account balance history">
           {isLoadingBalance ? (
             <div className="flex items-center justify-center h-64 animate-pulse">
               <div className="h-4 bg-muted rounded w-1/2" />
@@ -162,7 +162,7 @@ function AnalyticsPageContent({
           )}
         </ChartCard>
 
-        <ChartCard title="Top Spending Categories">
+        <ChartCard title="Top spending categories">
           {isLoadingTop ? (
             <div className="flex items-center justify-center h-64 animate-pulse">
               <div className="h-4 bg-muted rounded w-1/2" />

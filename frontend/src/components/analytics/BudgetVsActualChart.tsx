@@ -9,6 +9,8 @@ import {
   ResponsiveContainer,
 } from 'recharts'
 import type { BudgetVsActualData } from '@/types/analytics'
+import { formatMoney } from '@/lib/money'
+import { CHART } from '@/lib/chartTheme'
 
 interface Props {
   data: BudgetVsActualData
@@ -33,16 +35,16 @@ export function BudgetVsActualChart({ data }: Props) {
   return (
     <ResponsiveContainer width="100%" height={300}>
       <BarChart data={chartData} margin={{ top: 5, right: 20, bottom: 5, left: 0 }}>
-        <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-        <XAxis dataKey="category" tick={{ fontSize: 12 }} stroke="#64748B" />
-        <YAxis tick={{ fontSize: 12 }} stroke="#64748B" tickFormatter={(v) => `৳${v}`} />
+        <CartesianGrid strokeDasharray="3 3" stroke={CHART.grid} />
+        <XAxis dataKey="category" tick={{ fontSize: 12 }} stroke={CHART.axis} />
+        <YAxis tick={{ fontSize: 12 }} stroke={CHART.axis} tickFormatter={formatMoney} width={84} />
         <Tooltip
-          formatter={(value: number, name: string) => [`৳${value.toFixed(2)}`, name]}
-          contentStyle={{ borderRadius: '8px', border: '1px solid #E2E8F0' }}
+          formatter={(value: number, name: string) => [formatMoney(value), name]}
+          contentStyle={CHART.tooltip}
         />
         <Legend />
-        <Bar dataKey="allocated" fill="#16A34A" name="Allocated" radius={[4, 4, 0, 0]} />
-        <Bar dataKey="actual" fill="#DC2626" name="Actual" radius={[4, 4, 0, 0]} />
+        <Bar dataKey="allocated" fill={CHART.income} name="Allocated" radius={[4, 4, 0, 0]} />
+        <Bar dataKey="actual" fill={CHART.expense} name="Actual" radius={[4, 4, 0, 0]} />
       </BarChart>
     </ResponsiveContainer>
   )

@@ -14,7 +14,7 @@ import { useActiveAccounts, useExpenseCategories } from '@/hooks/useFinanceQueri
 import { getApiError } from '@/lib/api'
 import { useCalculatorInput } from '@/hooks/useCalculatorInput'
 import { formatMoney, parseMoney } from '@/lib/money'
-import { todayLocal, daysUntil } from '@/lib/date'
+import { todayLocal, daysUntil, formatDate } from '@/lib/date'
 import { cn } from '@/lib/utils'
 import type { UpcomingPayment, UpcomingPriority, UpcomingStatus } from '@/types'
 
@@ -354,7 +354,7 @@ export function UpcomingPage() {
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div className="rounded-xl border border-border bg-white p-5">
-          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Still to pay</p>
+          <p className="text-xs font-semibold text-muted-foreground">Still to pay</p>
           <p className="text-2xl font-bold tracking-tight text-foreground tabular-nums mt-1">
             {formatMoney(summary?.total_pending ?? '0.00')}
           </p>
@@ -363,7 +363,7 @@ export function UpcomingPage() {
           </p>
         </div>
         <div className="rounded-xl border border-border bg-white p-5">
-          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Paid so far</p>
+          <p className="text-xs font-semibold text-muted-foreground">Paid so far</p>
           <p className="text-2xl font-bold tracking-tight text-success tabular-nums mt-1">
             {formatMoney(summary?.total_paid ?? '0.00')}
           </p>
@@ -418,7 +418,7 @@ export function UpcomingPage() {
       ) : (
         <div className="rounded-xl border border-border bg-white overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-border bg-muted/40 font-semibold uppercase tracking-wider text-muted-foreground">
+            <thead className="border-b border-border bg-muted/40 font-semibold text-muted-foreground">
               <tr>
                 <th scope="col" className="px-4 py-3">Item</th>
                 <th scope="col" className="px-4 py-3">Due</th>
@@ -442,7 +442,7 @@ export function UpcomingPage() {
                       </p>
                     </td>
                     <td className="px-4 py-3">
-                      <p className="text-foreground font-mono">{item.due_date}</p>
+                      <p className="text-foreground">{formatDate(item.due_date)}</p>
                       {isOpen && (
                         <p className={cn('text-[10px]', item.status === 'overdue' ? 'text-danger font-semibold' : 'text-muted-foreground')}>
                           {timeline(item.due_date)}

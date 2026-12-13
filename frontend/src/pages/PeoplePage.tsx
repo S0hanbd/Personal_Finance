@@ -6,11 +6,12 @@ import {
   ArrowDownCircle,
   TrendingUp,
   TrendingDown,
-  X,
-  Calculator,
   Check,
   AlertCircle,
 } from 'lucide-react'
+import { AccountSelect } from '@/components/ui/AccountSelect'
+import { MoneyInput } from '@/components/ui/MoneyInput'
+import { Modal } from '@/components/ui/Modal'
 import {
   usePeople,
   useLendingSummary,
@@ -28,7 +29,7 @@ import { ErrorState } from '@/components/shared/ErrorState'
 import { getApiError } from '@/lib/api'
 import { useCalculatorInput } from '@/hooks/useCalculatorInput'
 import { formatMoney, parseMoney } from '@/lib/money'
-import { todayLocal } from '@/lib/date'
+import { formatDate, todayLocal } from '@/lib/date'
 import { cn } from '@/lib/utils'
 import type { LoanRecord } from '@/types'
 
@@ -113,7 +114,7 @@ function PeoplePageContent(props: ContentProps) {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-navy">People & Loans</h1>
+          <h1 className="text-2xl font-bold text-foreground">People & Loans</h1>
           <p className="text-sm text-muted-foreground mt-1">
             Track money lent to and borrowed from others
           </p>
@@ -124,14 +125,14 @@ function PeoplePageContent(props: ContentProps) {
             className="inline-flex items-center gap-2 rounded-lg bg-success/10 px-4 py-2 text-sm font-medium text-success hover:bg-success/20 transition min-h-[24px] min-w-[24px]"
           >
             <ArrowDownCircle className="h-4 w-4" />
-            Lend Money
+            Lend money
           </button>
           <button
             onClick={() => setShowBorrowModal(true)}
             className="inline-flex items-center gap-2 rounded-lg bg-warning/10 px-4 py-2 text-sm font-medium text-warning hover:bg-warning/20 transition min-h-[24px] min-w-[24px]"
           >
             <ArrowUpCircle className="h-4 w-4" />
-            Borrow Money
+            Borrow money
           </button>
         </div>
       </div>
@@ -140,21 +141,21 @@ function PeoplePageContent(props: ContentProps) {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <SummaryCard
           icon={ArrowDownCircle}
-          title="Total Lent"
+          title="Total lent"
           value={formatMoney(summary?.total_lent ?? '0')}
           variant="success"
           isLoading={summaryLoading}
         />
         <SummaryCard
           icon={ArrowUpCircle}
-          title="Total Borrowed"
+          title="Total borrowed"
           value={formatMoney(summary?.total_borrowed ?? '0')}
           variant="warning"
           isLoading={summaryLoading}
         />
         <SummaryCard
           icon={netPositive ? TrendingUp : TrendingDown}
-          title="Net Position"
+          title="Net position"
           value={formatMoney(summary?.net_position ?? '0')}
           variant={netPositive ? 'success' : 'danger'}
           isLoading={summaryLoading}
@@ -166,7 +167,7 @@ function PeoplePageContent(props: ContentProps) {
         <div className="p-4 border-b border-border">
           <h2 className="text-base font-semibold text-foreground flex items-center gap-2">
             <Users className="h-5 w-5 text-primary" />
-            People Directory
+            People directory
           </h2>
         </div>
         {loadError
@@ -191,9 +192,9 @@ function PeoplePageContent(props: ContentProps) {
                     <thead>
                       <tr className="border-b border-border bg-muted/50">
                         <th className="text-left p-3 font-medium text-muted-foreground">Name</th>
-                        <th className="text-right p-3 font-medium text-muted-foreground">Money Lent</th>
-                        <th className="text-right p-3 font-medium text-muted-foreground">Money Borrowed</th>
-                        <th className="text-right p-3 font-medium text-muted-foreground">Active Loans</th>
+                        <th className="text-right p-3 font-medium text-muted-foreground">Money lent</th>
+                        <th className="text-right p-3 font-medium text-muted-foreground">Money borrowed</th>
+                        <th className="text-right p-3 font-medium text-muted-foreground">Active loans</th>
                         <th className="text-right p-3 font-medium text-muted-foreground">Actions</th>
                       </tr>
                     </thead>
@@ -243,7 +244,7 @@ function PeoplePageContent(props: ContentProps) {
       {loans.length > 0 && (
         <div className="rounded-xl border border-border bg-white">
           <div className="p-4 border-b border-border">
-            <h2 className="text-base font-semibold text-foreground">Active Loans</h2>
+            <h2 className="text-base font-semibold text-foreground">Active loans</h2>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
@@ -253,7 +254,7 @@ function PeoplePageContent(props: ContentProps) {
                   <th className="text-left p-3 font-medium text-muted-foreground">Type</th>
                   <th className="text-right p-3 font-medium text-muted-foreground">Amount</th>
                   <th className="text-right p-3 font-medium text-muted-foreground">Remaining</th>
-                  <th className="text-right p-3 font-medium text-muted-foreground">Due Date</th>
+                  <th className="text-right p-3 font-medium text-muted-foreground">Due date</th>
                   <th className="text-right p-3 font-medium text-muted-foreground">Actions</th>
                 </tr>
               </thead>
@@ -280,7 +281,7 @@ function PeoplePageContent(props: ContentProps) {
                       {formatMoney(loan.remaining_amount)}
                     </td>
                     <td className="p-3 text-right tabular-nums text-muted-foreground">
-                      {loan.due_date || '—'}
+                      {formatDate(loan.due_date)}
                     </td>
                     <td className="p-3 text-right">
                       <button
@@ -384,7 +385,7 @@ function LendBorrowModal({
   const [submitError, setSubmitError] = useState<string | null>(null)
 
   const isLend = mode === 'lend'
-  const title = isLend ? 'Lend Money' : 'Borrow Money'
+  const title = isLend ? 'Lend money' : 'Borrow money'
   const submitLabel = isLend ? 'Lend' : 'Borrow'
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -400,10 +401,7 @@ function LendBorrowModal({
       return
     }
 
-    const finalAmount = amountInput.isExpression
-      ? (amountInput.previewValue ?? amountInput.displayValue)
-      : amountInput.displayValue
-    const amountDecimal = parseMoney(finalAmount)
+    const amountDecimal = parseMoney(amountInput.resolvedValue)
     if (amountDecimal.lte(0)) {
       setSubmitError('Please enter a valid amount.')
       return
@@ -421,173 +419,109 @@ function LendBorrowModal({
   }
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
-      onClick={onClose}
-    >
-      <div
-        className="relative w-full max-w-md rounded-xl border border-border bg-white p-6 shadow-xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between pb-3 border-b border-border">
-          <h2 className="text-base font-semibold text-foreground">{title}</h2>
-          <button
-            onClick={onClose}
-            className="rounded-lg p-1 text-muted-foreground hover:bg-muted hover:text-foreground transition min-h-[24px] min-w-[24px]"
-            aria-label="Close"
-          >
-            <X className="h-4 w-4" />
-          </button>
+    <Modal title={title} onClose={onClose}>
+
+      <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+        {submitError && (
+          <div className="flex items-center gap-2 rounded-lg bg-danger/10 p-3 text-sm text-danger" role="alert">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            {submitError}
+          </div>
+        )}
+        {error && (
+          <div className="flex items-center gap-2 rounded-lg bg-danger/10 p-3 text-sm text-danger" role="alert">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            {getApiError(error, 'Request failed. Please try again.')}
+          </div>
+        )}
+
+        <div>
+          <label className="block text-sm font-medium text-foreground mb-1">
+            Person Name <span className="text-danger">*</span>
+          </label>
+          <input
+            type="text"
+            value={personName}
+            onChange={(e) => setPersonName(e.target.value)}
+            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:ring-1 focus:ring-primary"
+            placeholder="e.g. Rahim"
+            required
+          />
         </div>
 
-        <form onSubmit={handleSubmit} className="mt-4 space-y-4">
-          {submitError && (
-            <div className="flex items-center gap-2 rounded-lg bg-danger/10 p-3 text-sm text-danger" role="alert">
-              <AlertCircle className="h-4 w-4 shrink-0" />
-              {submitError}
-            </div>
-          )}
-          {error && (
-            <div className="flex items-center gap-2 rounded-lg bg-danger/10 p-3 text-sm text-danger" role="alert">
-              <AlertCircle className="h-4 w-4 shrink-0" />
-              {getApiError(error, 'Request failed. Please try again.')}
-            </div>
-          )}
-
+        <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="block text-sm font-medium text-foreground mb-1">
-              Person Name <span className="text-danger">*</span>
-            </label>
+            <label className="block text-sm font-medium text-foreground mb-1">Phone</label>
             <input
-              type="text"
-              value={personName}
-              onChange={(e) => setPersonName(e.target.value)}
-              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:ring-1 focus:ring-primary"
-              placeholder="e.g. Rahim"
-              required
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-sm font-medium text-foreground mb-1">Phone</label>
-              <input
-                type="tel"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:ring-1 focus:ring-primary"
-                placeholder="Optional"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-foreground mb-1">Email</label>
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:ring-1 focus:ring-primary"
-                placeholder="Optional"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-foreground mb-1">
-              Amount (BDT) <span className="text-danger">*</span>
-            </label>
-            <div className="relative">
-              <input
-                type="text"
-                inputMode="decimal"
-                value={amountInput.displayValue}
-                onChange={amountInput.handleChange}
-                onBlur={amountInput.handleBlur}
-                className={cn(
-                  'w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:ring-1 focus:ring-primary tabular-nums',
-                  amountInput.isExpression && 'ring-2 ring-primary/30'
-                )}
-                placeholder="0.00"
-                required
-              />
-              {amountInput.isExpression && (
-                <Calculator className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-primary" />
-              )}
-            </div>
-            {amountInput.isExpression && amountInput.previewValue && (
-              <p className="mt-1 text-xs text-primary">
-                Total {formatMoney(amountInput.previewValue)}
-              </p>
-            )}
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-foreground mb-1">
-              {isLend ? 'Deduct from' : 'Receive into'} <span className="text-danger">*</span>
-            </label>
-            <select
-              value={accountId}
-              onChange={(e) => setAccountId(e.target.value)}
-              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:ring-1 focus:ring-primary"
-              required
-            >
-              <option value="">Select account</option>
-              {accounts.map((acc) => (
-                <option key={acc.id} value={acc.id}>
-                  {acc.name} ({formatMoney(acc.current_balance)})
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-foreground mb-1">Due Date</label>
-            <input
-              type="date"
-              value={dueDate}
-              onChange={(e) => setDueDate(e.target.value)}
-              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:ring-1 focus:ring-primary"
-            />
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-foreground mb-1">Note (optional)</label>
-            <input
-              type="text"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
+              type="tel"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
               className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:ring-1 focus:ring-primary"
               placeholder="Optional"
             />
           </div>
-
-          <div className="flex gap-3 pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="flex-1 rounded-lg border border-border px-4 py-2 text-sm font-medium text-muted-foreground hover:bg-muted transition min-h-[24px]"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={isPending}
-              className={cn(
-                'flex-1 rounded-lg px-4 py-2 text-sm font-medium text-white transition min-h-[24px]',
-                isPending
-                  ? 'bg-primary/50 cursor-not-allowed'
-                  : isLend
-                    ? 'bg-success hover:bg-success/90'
-                    : 'bg-warning hover:bg-warning/90'
-              )}
-            >
-              {isPending ? 'Saving...' : submitLabel}
-            </button>
+          <div>
+            <label className="block text-sm font-medium text-foreground mb-1">Email</label>
+            <input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:ring-1 focus:ring-primary"
+              placeholder="Optional"
+            />
           </div>
-        </form>
-      </div>
-    </div>
+        </div>
+
+        <MoneyInput id="loan-amount" label="Amount" calc={amountInput} required />
+
+        <AccountSelect id="loan-account" label={isLend ? 'Deduct from' : 'Receive into'} value={accountId} onChange={setAccountId} activeOnly emptyLabel="Select account" required />
+
+        <div>
+          <label className="block text-sm font-medium text-foreground mb-1">Due date</label>
+          <input
+            type="date"
+            value={dueDate}
+            onChange={(e) => setDueDate(e.target.value)}
+            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:ring-1 focus:ring-primary"
+          />
+        </div>
+
+        <div>
+          <label className="block text-sm font-medium text-foreground mb-1">Note (optional)</label>
+          <input
+            type="text"
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:ring-1 focus:ring-primary"
+            placeholder="Optional"
+          />
+        </div>
+
+        <div className="flex gap-3 pt-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="flex-1 rounded-lg border border-border px-4 py-2 text-sm font-medium text-muted-foreground hover:bg-muted transition min-h-[24px]"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={isPending}
+            className={cn(
+              'flex-1 rounded-lg px-4 py-2 text-sm font-medium text-white transition min-h-[24px]',
+              isPending
+                ? 'bg-primary/50 cursor-not-allowed'
+                : isLend
+                  ? 'bg-success hover:bg-success/90'
+                  : 'bg-warning hover:bg-warning/90'
+            )}
+          >
+            {isPending ? 'Saving...' : submitLabel}
+          </button>
+        </div>
+      </form>
+    </Modal>
   )
 }
 
@@ -625,10 +559,7 @@ function SettleModal({
       return
     }
 
-    const finalAmount = amountInput.isExpression
-      ? (amountInput.previewValue ?? amountInput.displayValue)
-      : amountInput.displayValue
-    const amountDecimal = parseMoney(finalAmount)
+    const amountDecimal = parseMoney(amountInput.resolvedValue)
     if (amountDecimal.lte(0)) {
       setSubmitError('Please enter a valid amount.')
       return
@@ -644,147 +575,83 @@ function SettleModal({
   }
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
-      onClick={onClose}
-    >
-      <div
-        className="relative w-full max-w-md rounded-xl border border-border bg-white p-6 shadow-xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between pb-3 border-b border-border">
-          <h2 className="text-base font-semibold text-foreground">Record Settlement</h2>
+    <Modal title="Record settlement" onClose={onClose}>
+
+      <div className="my-4 rounded-lg bg-muted/50 p-3 space-y-1 text-xs">
+        <div className="flex justify-between">
+          <span className="text-muted-foreground">Person:</span>
+          <span className="font-medium text-foreground">{loan.person_name}</span>
+        </div>
+        <div className="flex justify-between">
+          <span className="text-muted-foreground">Type:</span>
+          <span className="font-medium text-foreground capitalize">{loan.loan_type}</span>
+        </div>
+        <div className="flex justify-between">
+          <span className="text-muted-foreground">Remaining:</span>
+          <span className="font-bold text-foreground tabular-nums">{formatMoney(loan.remaining_amount)}</span>
+        </div>
+      </div>
+
+      <form onSubmit={handleSubmit} className="space-y-4">
+        {submitError && (
+          <div className="flex items-center gap-2 rounded-lg bg-danger/10 p-3 text-sm text-danger" role="alert">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            {submitError}
+          </div>
+        )}
+        {error && (
+          <div className="flex items-center gap-2 rounded-lg bg-danger/10 p-3 text-sm text-danger" role="alert">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            {getApiError(error, 'Request failed. Please try again.')}
+          </div>
+        )}
+
+        <MoneyInput id="settle-amount" label="Settlement amount" calc={amountInput} required />
+
+        <AccountSelect id="settle-account" label="Account" value={accountId} onChange={setAccountId} activeOnly emptyLabel="Select account" required />
+
+        <div>
+          <label className="block text-sm font-medium text-foreground mb-1">Settlement date</label>
+          <input
+            type="date"
+            value={settlementDate}
+            onChange={(e) => setSettlementDate(e.target.value)}
+            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:ring-1 focus:ring-primary"
+          />
+        </div>
+
+        <div>
+          <label className="block text-sm font-medium text-foreground mb-1">Note (optional)</label>
+          <input
+            type="text"
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:ring-1 focus:ring-primary"
+            placeholder="Optional"
+          />
+        </div>
+
+        <div className="flex gap-3 pt-2">
           <button
+            type="button"
             onClick={onClose}
-            className="rounded-lg p-1 text-muted-foreground hover:bg-muted hover:text-foreground transition min-h-[24px] min-w-[24px]"
-            aria-label="Close"
+            className="flex-1 rounded-lg border border-border px-4 py-2 text-sm font-medium text-muted-foreground hover:bg-muted transition min-h-[24px]"
           >
-            <X className="h-4 w-4" />
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={isPending}
+            className={cn(
+              'flex-1 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white transition min-h-[24px]',
+              isPending && 'bg-primary/50 cursor-not-allowed'
+            )}
+          >
+            {isPending ? 'Saving...' : 'Record settlement'}
           </button>
         </div>
-
-        <div className="my-4 rounded-lg bg-muted/50 p-3 space-y-1 text-xs">
-          <div className="flex justify-between">
-            <span className="text-muted-foreground">Person:</span>
-            <span className="font-medium text-foreground">{loan.person_name}</span>
-          </div>
-          <div className="flex justify-between">
-            <span className="text-muted-foreground">Type:</span>
-            <span className="font-medium text-foreground capitalize">{loan.loan_type}</span>
-          </div>
-          <div className="flex justify-between">
-            <span className="text-muted-foreground">Remaining:</span>
-            <span className="font-bold text-foreground tabular-nums">{formatMoney(loan.remaining_amount)}</span>
-          </div>
-        </div>
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {submitError && (
-            <div className="flex items-center gap-2 rounded-lg bg-danger/10 p-3 text-sm text-danger" role="alert">
-              <AlertCircle className="h-4 w-4 shrink-0" />
-              {submitError}
-            </div>
-          )}
-          {error && (
-            <div className="flex items-center gap-2 rounded-lg bg-danger/10 p-3 text-sm text-danger" role="alert">
-              <AlertCircle className="h-4 w-4 shrink-0" />
-              {getApiError(error, 'Request failed. Please try again.')}
-            </div>
-          )}
-
-          <div>
-            <label className="block text-sm font-medium text-foreground mb-1">
-              Settlement Amount (BDT) <span className="text-danger">*</span>
-            </label>
-            <div className="relative">
-              <input
-                type="text"
-                inputMode="decimal"
-                value={amountInput.displayValue}
-                onChange={amountInput.handleChange}
-                onBlur={amountInput.handleBlur}
-                className={cn(
-                  'w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:ring-1 focus:ring-primary tabular-nums',
-                  amountInput.isExpression && 'ring-2 ring-primary/30'
-                )}
-                placeholder={formatMoney(loan.remaining_amount).replace('৳', '')}
-                required
-              />
-              {amountInput.isExpression && (
-                <Calculator className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-primary" />
-              )}
-            </div>
-            {amountInput.isExpression && amountInput.previewValue && (
-              <p className="mt-1 text-xs text-primary">
-                Total {formatMoney(amountInput.previewValue)}
-              </p>
-            )}
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-foreground mb-1">
-              Account <span className="text-danger">*</span>
-            </label>
-            <select
-              value={accountId}
-              onChange={(e) => setAccountId(e.target.value)}
-              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:ring-1 focus:ring-primary"
-              required
-            >
-              <option value="">Select account</option>
-              {accounts.map((acc) => (
-                <option key={acc.id} value={acc.id}>
-                  {acc.name} ({formatMoney(acc.current_balance)})
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-foreground mb-1">Settlement Date</label>
-            <input
-              type="date"
-              value={settlementDate}
-              onChange={(e) => setSettlementDate(e.target.value)}
-              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:ring-1 focus:ring-primary"
-            />
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-foreground mb-1">Note (optional)</label>
-            <input
-              type="text"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:ring-1 focus:ring-primary"
-              placeholder="Optional"
-            />
-          </div>
-
-          <div className="flex gap-3 pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="flex-1 rounded-lg border border-border px-4 py-2 text-sm font-medium text-muted-foreground hover:bg-muted transition min-h-[24px]"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={isPending}
-              className={cn(
-                'flex-1 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white transition min-h-[24px]',
-                isPending && 'bg-primary/50 cursor-not-allowed'
-              )}
-            >
-              {isPending ? 'Saving...' : 'Record Settlement'}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+      </form>
+    </Modal>
   )
 }
 

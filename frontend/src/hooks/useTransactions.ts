@@ -63,3 +63,25 @@ export function useRecentTransactions(limit = 5) {
   })
 }
 
+
+export interface UpdateTransactionPayload {
+  id: number
+  account: number
+  amount: string
+  category: number | null
+  income_source: number | null
+  project_item: number | null
+  description: string
+  transaction_date: string
+}
+
+export function useUpdateTransaction() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, ...payload }: UpdateTransactionPayload): Promise<Transaction> => {
+      const res = await api.patch(`/transactions/${id}/`, payload)
+      return res.data
+    },
+    onSuccess: () => invalidateMoney(queryClient),
+  })
+}

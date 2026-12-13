@@ -36,4 +36,25 @@
     color: hsl(var(--foreground));
     font-family: system-ui, -apple-system, sans-serif;
   }
+  /* One visible focus ring everywhere (WCAG 2.4.7 / 2.4.11): 2px, offset, >= 3:1 */
+  :focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 2px;
+  }
+  /* WCAG 2.5.8 target size minimum */
+  button, select, [role='button'], [role='tab'] {
+    min-height: 24px;
+    min-width: 24px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  }
+}
+
+@layer components {
+  .card { @apply rounded-xl border border-border bg-white; }
+  .label { @apply mb-1 block text-sm font-medium text-foreground; }
+  .input { @apply h-9 w-full rounded-lg border border-input bg-white px-3 text-sm text-foreground placeholder:text-muted-foreground disabled:opacity-50; }
+  .btn-primary { @apply inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50; }
+  .btn-secondary { @apply inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border border-border bg-white px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-50; }
 }
