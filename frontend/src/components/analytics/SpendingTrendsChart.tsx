@@ -8,6 +8,8 @@ import {
   ResponsiveContainer,
 } from 'recharts'
 import type { SpendingTrendPoint } from '@/types/analytics'
+import { formatMoney } from '@/lib/money'
+import { CHART } from '@/lib/chartTheme'
 
 interface Props {
   data: SpendingTrendPoint[]
@@ -30,17 +32,17 @@ export function SpendingTrendsChart({ data }: Props) {
   return (
     <ResponsiveContainer width="100%" height={300}>
       <LineChart data={chartData} margin={{ top: 5, right: 20, bottom: 5, left: 0 }}>
-        <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-        <XAxis dataKey="date" tick={{ fontSize: 12 }} stroke="#64748B" />
-        <YAxis tick={{ fontSize: 12 }} stroke="#64748B" tickFormatter={(v) => `৳${v}`} />
+        <CartesianGrid strokeDasharray="3 3" stroke={CHART.grid} />
+        <XAxis dataKey="date" tick={{ fontSize: 12 }} stroke={CHART.axis} />
+        <YAxis tick={{ fontSize: 12 }} stroke={CHART.axis} tickFormatter={formatMoney} width={84} />
         <Tooltip
-          formatter={(value: number) => [`৳${value.toFixed(2)}`, 'Spending']}
-          contentStyle={{ borderRadius: '8px', border: '1px solid #E2E8F0' }}
+          formatter={(value: number) => [formatMoney(value), 'Spending']}
+          contentStyle={CHART.tooltip}
         />
         <Line
           type="monotone"
           dataKey="amount"
-          stroke="#D97706"
+          stroke={CHART.warning}
           strokeWidth={2}
           dot={false}
           name="Spending"

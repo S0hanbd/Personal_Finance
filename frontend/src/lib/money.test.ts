@@ -3,9 +3,19 @@ import { formatMoney, addMoney, subtractMoney, parseMoney, sumMoney } from './mo
 import Decimal from 'decimal.js'
 
 describe('money utilities (decimal.js precision)', () => {
-  it('formats BDT currency correctly with symbol and commas', () => {
+  it('formats BDT with lakh grouping and drops .00 on whole amounts', () => {
     expect(formatMoney('15000.50')).toBe('৳15,000.50')
-    expect(formatMoney(new Decimal('2500'))).toBe('৳2,500.00')
+    expect(formatMoney(new Decimal('2500'))).toBe('৳2,500')
+    expect(formatMoney('363870.00')).toBe('৳3,63,870')
+    expect(formatMoney('12345678.05')).toBe('৳1,23,45,678.05')
+    expect(formatMoney('999')).toBe('৳999')
+    expect(formatMoney('0')).toBe('৳0')
+    expect(formatMoney(1200.5)).toBe('৳1,200.50')
+  })
+
+  it('formats negatives with a real minus sign before the symbol', () => {
+    expect(formatMoney('-1200')).toBe('−৳1,200')
+    expect(formatMoney('-0.00')).toBe('৳0')
   })
 
   it('performs exact addition without floating-point errors', () => {

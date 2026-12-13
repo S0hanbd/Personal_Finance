@@ -5,12 +5,11 @@ import { ErrorState } from '@/components/shared/ErrorState'
 import {
   FolderOpen,
   Plus,
-  X,
   Trash2,
   Edit2,
-  Calculator,
-  FolderPlus,
 } from 'lucide-react'
+import { MoneyInput } from '@/components/ui/MoneyInput'
+import { Modal } from '@/components/ui/Modal'
 import {
   useProjects,
   useProject,
@@ -91,84 +90,56 @@ function CreateProjectModal({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="create-project-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
-    >
-      <div
-        className="fixed inset-0 bg-black/40 backdrop-blur-sm"
-        onClick={onClose}
-        aria-hidden="true"
-      />
-      <div className="relative z-10 w-full max-w-md rounded-xl border border-border bg-white p-6 shadow-xl">
-        <div className="flex items-center justify-between pb-3 border-b border-border">
-          <div className="flex items-center gap-2">
-            <FolderPlus className="h-5 w-5 text-primary" />
-            <h2 id="create-project-title" className="text-base font-semibold text-foreground">
-              New Project
-            </h2>
-          </div>
+    <Modal title="New project" onClose={onClose}>
+      <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+        <div>
+          <label htmlFor="project-name" className="block text-sm font-medium text-foreground mb-1">
+            Project name
+          </label>
+          <input
+            id="project-name"
+            type="text"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+            placeholder="e.g., House Renovation"
+            autoFocus
+          />
+        </div>
+        <div>
+          <label htmlFor="project-desc" className="block text-sm font-medium text-foreground mb-1">
+            Description (optional)
+          </label>
+          <textarea
+            id="project-desc"
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+            rows={3}
+            placeholder="Brief description of the project"
+          />
+        </div>
+        {error && (
+          <p className="text-sm text-destructive" role="alert">{error}</p>
+        )}
+        <div className="flex justify-end gap-2 pt-2">
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1 text-muted-foreground hover:bg-muted hover:text-foreground transition"
-            aria-label="Close"
+            className="px-4 py-2 text-sm rounded-lg border border-border text-foreground hover:bg-muted transition"
           >
-            <X className="h-4 w-4" />
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={createProject.isPending}
+            className="px-4 py-2 text-sm rounded-lg bg-primary text-white hover:bg-primary/90 disabled:opacity-50 transition"
+          >
+            {createProject.isPending ? 'Creating...' : 'Create project'}
           </button>
         </div>
-        <form onSubmit={handleSubmit} className="mt-4 space-y-4">
-          <div>
-            <label htmlFor="project-name" className="block text-sm font-medium text-foreground mb-1">
-              Project Name
-            </label>
-            <input
-              id="project-name"
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-              placeholder="e.g., House Renovation"
-              autoFocus
-            />
-          </div>
-          <div>
-            <label htmlFor="project-desc" className="block text-sm font-medium text-foreground mb-1">
-              Description (optional)
-            </label>
-            <textarea
-              id="project-desc"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-              rows={3}
-              placeholder="Brief description of the project"
-            />
-          </div>
-          {error && (
-            <p className="text-sm text-destructive" role="alert">{error}</p>
-          )}
-          <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 text-sm rounded-lg border border-border text-foreground hover:bg-muted transition"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={createProject.isPending}
-              className="px-4 py-2 text-sm rounded-lg bg-gradient-to-r from-electric-blue to-electric-sky text-white hover:opacity-90 disabled:opacity-50 transition"
-            >
-              {createProject.isPending ? 'Creating...' : 'Create Project'}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+      </form>
+    </Modal>
   )
 }
 
@@ -181,14 +152,7 @@ function AddItemModal({ projectId, onClose }: {
   const [name, setName] = useState('')
   const [notes, setNotes] = useState('')
   const [error, setError] = useState<string | null>(null)
-  const {
-    displayValue: amountDisplay,
-    previewValue,
-    isExpression,
-    handleChange: handleAmountChange,
-    handleBlur: handleAmountBlur,
-    reset: resetAmount,
-  } = useCalculatorInput({ initialValue: '' })
+  const amountInput = useCalculatorInput({ initialValue: '' })
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
@@ -197,14 +161,14 @@ function AddItemModal({ projectId, onClose }: {
       setError('Item name is required.')
       return
     }
-    const amount = isExpression ? (previewValue || '0') : (amountDisplay || '0')
+    const amount = parseMoney(amountInput.resolvedValue || '0').toFixed(2)
     createItem.mutate(
       { projectId, name: name.trim(), estimated_amount: amount, notes: notes.trim() },
       {
         onSuccess: () => {
           setName('')
           setNotes('')
-          resetAmount()
+          amountInput.reset()
           onClose()
         },
         onError: (err: unknown) => setError(getApiError(err, 'Failed to create item.')),
@@ -213,109 +177,57 @@ function AddItemModal({ projectId, onClose }: {
   }
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="add-item-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
-    >
-      <div
-        className="fixed inset-0 bg-black/40 backdrop-blur-sm"
-        onClick={onClose}
-        aria-hidden="true"
-      />
-      <div className="relative z-10 w-full max-w-md rounded-xl border border-border bg-white p-6 shadow-xl">
-        <div className="flex items-center justify-between pb-3 border-b border-border">
-          <h2 id="add-item-title" className="text-base font-semibold text-foreground">
-            Add Planning Item
-          </h2>
+    <Modal title="Add planning item" onClose={onClose}>
+      <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+        <div>
+          <label htmlFor="item-name" className="block text-sm font-medium text-foreground mb-1">
+            Item name
+          </label>
+          <input
+            id="item-name"
+            type="text"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+            placeholder="e.g., Cement, Labor, Paint"
+            autoFocus
+          />
+        </div>
+        <MoneyInput id="item-amount" label="Estimated amount" calc={amountInput} />
+        <div>
+          <label htmlFor="item-notes" className="block text-sm font-medium text-foreground mb-1">
+            Notes (optional)
+          </label>
+          <input
+            id="item-notes"
+            type="text"
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+            placeholder="Optional notes"
+          />
+        </div>
+        {error && (
+          <p className="text-sm text-destructive" role="alert">{error}</p>
+        )}
+        <div className="flex justify-end gap-2 pt-2">
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1 text-muted-foreground hover:bg-muted hover:text-foreground transition"
-            aria-label="Close"
+            className="px-4 py-2 text-sm rounded-lg border border-border text-foreground hover:bg-muted transition"
           >
-            <X className="h-4 w-4" />
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={createItem.isPending}
+            className="px-4 py-2 text-sm rounded-lg bg-primary text-white hover:bg-primary/90 disabled:opacity-50 transition"
+          >
+            {createItem.isPending ? 'Adding...' : 'Add item'}
           </button>
         </div>
-        <form onSubmit={handleSubmit} className="mt-4 space-y-4">
-          <div>
-            <label htmlFor="item-name" className="block text-sm font-medium text-foreground mb-1">
-              Item Name
-            </label>
-            <input
-              id="item-name"
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-              placeholder="e.g., Cement, Labor, Paint"
-              autoFocus
-            />
-          </div>
-          <div>
-            <label htmlFor="item-amount" className="block text-sm font-medium text-foreground mb-1">
-              Estimated Amount (BDT)
-            </label>
-            <div className="relative">
-              <input
-                id="item-amount"
-                type="text"
-                inputMode="decimal"
-                value={amountDisplay}
-                onChange={handleAmountChange}
-                onBlur={handleAmountBlur}
-                className={cn(
-                  'w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary tabular-nums',
-                  isExpression && 'ring-2 ring-blue-400/50 border-blue-400',
-                )}
-                placeholder="0.00"
-              />
-              {isExpression && (
-                <Calculator className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-blue-500" />
-              )}
-            </div>
-            {isExpression && previewValue && (
-              <p className="mt-1 text-xs text-primary" aria-live="polite">
-                Total {formatMoney(previewValue)}
-              </p>
-            )}
-          </div>
-          <div>
-            <label htmlFor="item-notes" className="block text-sm font-medium text-foreground mb-1">
-              Notes (optional)
-            </label>
-            <input
-              id="item-notes"
-              type="text"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-              placeholder="Optional notes"
-            />
-          </div>
-          {error && (
-            <p className="text-sm text-destructive" role="alert">{error}</p>
-          )}
-          <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 text-sm rounded-lg border border-border text-foreground hover:bg-muted transition"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={createItem.isPending}
-              className="px-4 py-2 text-sm rounded-lg bg-gradient-to-r from-electric-blue to-electric-sky text-white hover:opacity-90 disabled:opacity-50 transition"
-            >
-              {createItem.isPending ? 'Adding...' : 'Add Item'}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+      </form>
+    </Modal>
   )
 }
 
@@ -329,13 +241,7 @@ function EditItemModal({ projectId, item, onClose }: {
   const [name, setName] = useState(item.name)
   const [notes, setNotes] = useState(item.notes)
   const [error, setError] = useState<string | null>(null)
-  const {
-    displayValue: amountDisplay,
-    previewValue,
-    isExpression,
-    handleChange: handleAmountChange,
-    handleBlur: handleAmountBlur,
-  } = useCalculatorInput({ initialValue: item.estimated_amount })
+  const amountInput = useCalculatorInput({ initialValue: item.estimated_amount })
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
@@ -344,7 +250,7 @@ function EditItemModal({ projectId, item, onClose }: {
       setError('Item name is required.')
       return
     }
-    const amount = isExpression ? (previewValue || item.estimated_amount) : (amountDisplay || item.estimated_amount)
+    const amount = amountInput.resolvedValue ? parseMoney(amountInput.resolvedValue).toFixed(2) : item.estimated_amount
     updateItem.mutate(
       { projectId, itemId: item.id, name: name.trim(), estimated_amount: amount, notes: notes.trim() },
       {
@@ -355,106 +261,55 @@ function EditItemModal({ projectId, item, onClose }: {
   }
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="edit-item-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
-    >
-      <div
-        className="fixed inset-0 bg-black/40 backdrop-blur-sm"
-        onClick={onClose}
-        aria-hidden="true"
-      />
-      <div className="relative z-10 w-full max-w-md rounded-xl border border-border bg-white p-6 shadow-xl">
-        <div className="flex items-center justify-between pb-3 border-b border-border">
-          <h2 id="edit-item-title" className="text-base font-semibold text-foreground">
-            Edit Item
-          </h2>
+    <Modal title="Edit item" onClose={onClose}>
+      <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+        <div>
+          <label htmlFor="edit-item-name" className="block text-sm font-medium text-foreground mb-1">
+            Item name
+          </label>
+          <input
+            id="edit-item-name"
+            type="text"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+            autoFocus
+          />
+        </div>
+        <MoneyInput id="edit-item-amount" label="Estimated amount" calc={amountInput} />
+        <div>
+          <label htmlFor="edit-item-notes" className="block text-sm font-medium text-foreground mb-1">
+            Notes (optional)
+          </label>
+          <input
+            id="edit-item-notes"
+            type="text"
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+          />
+        </div>
+        {error && (
+          <p className="text-sm text-destructive" role="alert">{error}</p>
+        )}
+        <div className="flex justify-end gap-2 pt-2">
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1 text-muted-foreground hover:bg-muted hover:text-foreground transition"
-            aria-label="Close"
+            className="px-4 py-2 text-sm rounded-lg border border-border text-foreground hover:bg-muted transition"
           >
-            <X className="h-4 w-4" />
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={updateItem.isPending}
+            className="px-4 py-2 text-sm rounded-lg bg-primary text-white hover:bg-primary/90 disabled:opacity-50 transition"
+          >
+            {updateItem.isPending ? 'Saving...' : 'Save changes'}
           </button>
         </div>
-        <form onSubmit={handleSubmit} className="mt-4 space-y-4">
-          <div>
-            <label htmlFor="edit-item-name" className="block text-sm font-medium text-foreground mb-1">
-              Item Name
-            </label>
-            <input
-              id="edit-item-name"
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-              autoFocus
-            />
-          </div>
-          <div>
-            <label htmlFor="edit-item-amount" className="block text-sm font-medium text-foreground mb-1">
-              Estimated Amount (BDT)
-            </label>
-            <div className="relative">
-              <input
-                id="edit-item-amount"
-                type="text"
-                inputMode="decimal"
-                value={amountDisplay}
-                onChange={handleAmountChange}
-                onBlur={handleAmountBlur}
-                className={cn(
-                  'w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary tabular-nums',
-                  isExpression && 'ring-2 ring-blue-400/50 border-blue-400',
-                )}
-              />
-              {isExpression && (
-                <Calculator className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-blue-500" />
-              )}
-            </div>
-            {isExpression && previewValue && (
-              <p className="mt-1 text-xs text-primary" aria-live="polite">
-                Total {formatMoney(previewValue)}
-              </p>
-            )}
-          </div>
-          <div>
-            <label htmlFor="edit-item-notes" className="block text-sm font-medium text-foreground mb-1">
-              Notes (optional)
-            </label>
-            <input
-              id="edit-item-notes"
-              type="text"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-            />
-          </div>
-          {error && (
-            <p className="text-sm text-destructive" role="alert">{error}</p>
-          )}
-          <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 text-sm rounded-lg border border-border text-foreground hover:bg-muted transition"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={updateItem.isPending}
-              className="px-4 py-2 text-sm rounded-lg bg-gradient-to-r from-electric-blue to-electric-sky text-white hover:opacity-90 disabled:opacity-50 transition"
-            >
-              {updateItem.isPending ? 'Saving...' : 'Save Changes'}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+      </form>
+    </Modal>
   )
 }
 
@@ -524,7 +379,7 @@ function ProjectDetailView({ projectId, onBack }: {
         <ExportButton
           options={[
             {
-              label: 'Project Report (PDF)',
+              label: 'Project report (PDF)',
               icon: 'pdf',
               onClick: async () => {
                 await downloadProjectReport({ project_id: project.id })
@@ -546,13 +401,13 @@ function ProjectDetailView({ projectId, onBack }: {
       {/* Summary Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
         <div className="rounded-xl border border-border bg-white p-4">
-          <p className="text-xs text-muted-foreground mb-1">Total Estimated</p>
+          <p className="text-xs text-muted-foreground mb-1">Total estimated</p>
           <p className="text-lg font-bold text-foreground tabular-nums">
             {formatMoney(project.total_estimated)}
           </p>
         </div>
         <div className="rounded-xl border border-border bg-white p-4">
-          <p className="text-xs text-muted-foreground mb-1">Total Spent</p>
+          <p className="text-xs text-muted-foreground mb-1">Total spent</p>
           <p className="text-lg font-bold text-foreground tabular-nums">
             {formatMoney(project.total_spent)}
           </p>
@@ -577,13 +432,13 @@ function ProjectDetailView({ projectId, onBack }: {
       {/* Items Table */}
       <div className="rounded-xl border border-border bg-white overflow-hidden">
         <div className="flex items-center justify-between p-4 border-b border-border">
-          <h3 className="text-sm font-semibold text-foreground">Planning Items</h3>
+          <h3 className="text-sm font-semibold text-foreground">Planning items</h3>
           <button
             onClick={() => setShowAddItem(true)}
-            className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-lg bg-gradient-to-r from-electric-blue to-electric-sky text-white hover:opacity-90 transition"
+            className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-lg bg-primary text-white hover:bg-primary/90 transition"
           >
             <Plus className="h-3 w-3" />
-            Add Item
+            Add item
           </button>
         </div>
 
@@ -663,7 +518,7 @@ function ProjectDetailView({ projectId, onBack }: {
       {/* Delete Confirmation */}
       {deletingItem && (
         <DeleteDialog
-          title="Delete Project Item?"
+          title="Delete project item?"
           description={`This will permanently delete "${deletingItem.name}" (${formatMoney(deletingItem.estimated_amount)}). This cannot be undone.`}
           onConfirm={() => {
             deleteItem.mutate({ projectId, itemId: deletingItem.id }, {
@@ -708,17 +563,17 @@ export function ProjectsPage() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-xl font-bold text-navy">Projects</h2>
+          <h2 className="text-xl font-bold text-foreground">Projects</h2>
           <p className="text-sm text-muted-foreground">
             Plan and track expenses for your projects
           </p>
         </div>
         <button
           onClick={() => setShowCreateModal(true)}
-          className="flex items-center gap-1.5 px-3 py-2 text-sm font-medium rounded-lg bg-gradient-to-r from-electric-blue to-electric-sky text-white hover:opacity-90 transition"
+          className="flex items-center gap-1.5 px-3 py-2 text-sm font-medium rounded-lg bg-primary text-white hover:bg-primary/90 transition"
         >
           <Plus className="h-4 w-4" />
-          New Project
+          New project
         </button>
       </div>
 
@@ -732,13 +587,13 @@ export function ProjectsPage() {
             </p>
           </div>
           <div className="rounded-xl border border-border bg-white p-4">
-            <p className="text-xs text-muted-foreground mb-1">Total Estimated</p>
+            <p className="text-xs text-muted-foreground mb-1">Total estimated</p>
             <p className="text-lg font-bold text-foreground tabular-nums">
               {formatMoney(summary.total_estimated)}
             </p>
           </div>
           <div className="rounded-xl border border-border bg-white p-4">
-            <p className="text-xs text-muted-foreground mb-1">Total Spent</p>
+            <p className="text-xs text-muted-foreground mb-1">Total spent</p>
             <p className="text-lg font-bold text-foreground tabular-nums">
               {formatMoney(summary.total_spent)}
             </p>
@@ -795,10 +650,10 @@ export function ProjectsPage() {
           </p>
           <button
             onClick={() => setShowCreateModal(true)}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium rounded-lg bg-gradient-to-r from-electric-blue to-electric-sky text-white hover:opacity-90 transition"
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium rounded-lg bg-primary text-white hover:bg-primary/90 transition"
           >
             <Plus className="h-4 w-4" />
-            Create Project
+            Create project
           </button>
         </div>
       ) : (

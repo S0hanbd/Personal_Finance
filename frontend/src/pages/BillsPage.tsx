@@ -6,12 +6,12 @@ import {
   CheckCircle2,
   AlertTriangle,
   Clock,
-  CreditCard,
   AlertCircle,
   RefreshCw,
-  X,
-  Calculator,
 } from 'lucide-react'
+import { AccountSelect } from '@/components/ui/AccountSelect'
+import { MoneyInput } from '@/components/ui/MoneyInput'
+import { Modal } from '@/components/ui/Modal'
 import {
   useCurrentMonthBills,
   useRecurringBills,
@@ -22,8 +22,7 @@ import { useActiveAccounts, useExpenseCategories } from '@/hooks/useFinanceQueri
 import { getApiError } from '@/lib/api'
 import { useCalculatorInput } from '@/hooks/useCalculatorInput'
 import { formatMoney, parseMoney } from '@/lib/money'
-import { todayLocal } from '@/lib/date'
-import { cn } from '@/lib/utils'
+import { formatDate, todayLocal } from '@/lib/date'
 import type { RecurringExpenseOccurrence } from '@/types'
 
 // ── Pay Bill Modal ────────────────────────────────────────────────────────────
@@ -83,118 +82,73 @@ function PayBillModal({ occurrence, onClose }: PayBillModalProps) {
   }
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="pay-bill-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
-    >
-      <div
-        className="fixed inset-0 bg-black/40 backdrop-blur-sm transition-opacity"
-        onClick={onClose}
-        aria-hidden="true"
-      />
-      <div className="relative z-10 w-full max-w-md rounded-xl border border-border bg-white p-6 shadow-xl">
-        <div className="flex items-center justify-between pb-3 border-b border-border">
-          <div className="flex items-center gap-2">
-            <CreditCard className="h-5 w-5 text-primary" />
-            <h2 id="pay-bill-title" className="text-base font-semibold text-foreground">
-              Pay Bill: {occurrence.bill_name}
-            </h2>
-          </div>
+    <Modal title="Pay bill: {occurrence.bill_name}" onClose={onClose}>
+
+      <div className="my-4 rounded-lg bg-muted/50 p-3 flex justify-between items-center text-xs">
+        <span className="text-muted-foreground">Bill amount:</span>
+        <span className="text-base font-bold text-foreground tabular-nums">
+          {formatMoney(occurrence.amount)}
+        </span>
+      </div>
+
+      {error && (
+        <div
+          role="alert"
+          className="mb-4 flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive"
+        >
+          <AlertCircle className="h-4 w-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <AccountSelect id="pay-account" label="Payment account" value={accountId} onChange={setAccountId} activeOnly emptyLabel="Select account" required />
+
+        <div>
+          <label htmlFor="pay-date" className="block text-xs font-medium text-foreground mb-1">
+            Payment date
+          </label>
+          <input
+            id="pay-date"
+            type="date"
+            value={paymentDate}
+            onChange={(e) => setPaymentDate(e.target.value)}
+            className="w-full h-9 px-3 rounded-lg border border-input bg-background text-xs text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          />
+        </div>
+
+        <div>
+          <label htmlFor="pay-desc" className="block text-xs font-medium text-foreground mb-1">
+            Description / Notes
+          </label>
+          <input
+            id="pay-desc"
+            type="text"
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            className="w-full h-9 px-3 rounded-lg border border-input bg-background text-xs text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          />
+        </div>
+
+        <div className="flex justify-end gap-2 pt-2 border-t border-border">
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1 text-muted-foreground hover:bg-muted hover:text-foreground transition"
+            disabled={payMutation.isPending}
+            className="rounded-lg border border-border bg-background px-4 py-2 text-xs font-semibold text-foreground hover:bg-muted disabled:opacity-50 transition"
           >
-            <X className="h-4 w-4" />
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={payMutation.isPending}
+            className="rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-white hover:bg-primary/90 disabled:opacity-50 transition"
+          >
+            {payMutation.isPending ? 'Processing…' : 'Confirm & deduct balance'}
           </button>
         </div>
-
-        <div className="my-4 rounded-lg bg-muted/50 p-3 flex justify-between items-center text-xs">
-          <span className="text-muted-foreground">Bill Amount:</span>
-          <span className="text-base font-bold text-foreground tabular-nums">
-            {formatMoney(occurrence.amount)}
-          </span>
-        </div>
-
-        {error && (
-          <div
-            role="alert"
-            className="mb-4 flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive"
-          >
-            <AlertCircle className="h-4 w-4 shrink-0" />
-            <span>{error}</span>
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label htmlFor="pay-account" className="block text-xs font-medium text-foreground mb-1">
-              Payment Account <span className="text-destructive">*</span>
-            </label>
-            <select
-              id="pay-account"
-              required
-              value={accountId}
-              onChange={(e) => setAccountId(e.target.value)}
-              className="w-full h-9 px-3 rounded-lg border border-input bg-background text-xs text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-            >
-              <option value="">Select Account</option>
-              {accounts.map((a) => (
-                <option key={a.id} value={String(a.id)}>
-                  {a.name} (Balance: {formatMoney(a.current_balance)})
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label htmlFor="pay-date" className="block text-xs font-medium text-foreground mb-1">
-              Payment Date
-            </label>
-            <input
-              id="pay-date"
-              type="date"
-              value={paymentDate}
-              onChange={(e) => setPaymentDate(e.target.value)}
-              className="w-full h-9 px-3 rounded-lg border border-input bg-background text-xs text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-            />
-          </div>
-
-          <div>
-            <label htmlFor="pay-desc" className="block text-xs font-medium text-foreground mb-1">
-              Description / Notes
-            </label>
-            <input
-              id="pay-desc"
-              type="text"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              className="w-full h-9 px-3 rounded-lg border border-input bg-background text-xs text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-            />
-          </div>
-
-          <div className="flex justify-end gap-2 pt-2 border-t border-border">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={payMutation.isPending}
-              className="rounded-lg border border-border bg-background px-4 py-2 text-xs font-semibold text-foreground hover:bg-muted disabled:opacity-50 transition"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={payMutation.isPending}
-              className="rounded-lg bg-gradient-to-r from-electric-blue to-electric-sky px-4 py-2 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50 transition"
-            >
-              {payMutation.isPending ? 'Processing…' : 'Confirm & Deduct Balance'}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+      </form>
+    </Modal>
   )
 }
 
@@ -214,7 +168,6 @@ function NewBillModal({ isOpen, onClose }: NewBillModalProps) {
   const [description, setDescription] = useState('')
   const [error, setError] = useState<string | null>(null)
 
-  const { data: accounts = [] } = useActiveAccounts()
   const { data: categories = [] } = useExpenseCategories()
   const createMutation = useCreateRecurringBill()
 
@@ -230,9 +183,7 @@ function NewBillModal({ isOpen, onClose }: NewBillModalProps) {
     }
 
     // Resolve any pending expression before submitting
-    const finalAmount = amountInput.isExpression
-      ? (amountInput.previewValue ?? amountInput.displayValue)
-      : amountInput.displayValue
+    const finalAmount = amountInput.resolvedValue
     const parsed = parseMoney(finalAmount)
     if (parsed.lessThanOrEqualTo(0)) {
       setError('Amount must be greater than zero.')
@@ -274,177 +225,109 @@ function NewBillModal({ isOpen, onClose }: NewBillModalProps) {
   }
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="new-bill-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
-    >
-      <div
-        className="fixed inset-0 bg-black/40 backdrop-blur-sm transition-opacity"
-        onClick={onClose}
-        aria-hidden="true"
-      />
-      <div className="relative z-10 w-full max-w-md rounded-xl border border-border bg-white p-6 shadow-xl">
-        <div className="flex items-center justify-between pb-3 border-b border-border">
-          <h2 id="new-bill-title" className="text-base font-semibold text-foreground">
-            Configure Recurring Bill
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg p-1 text-muted-foreground hover:bg-muted hover:text-foreground transition"
-          >
-            <X className="h-4 w-4" />
-          </button>
+    <Modal title="Configure recurring bill" onClose={onClose}>
+
+      {error && (
+        <div
+          role="alert"
+          className="mt-4 flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive"
+        >
+          <AlertCircle className="h-4 w-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+        <div>
+          <label htmlFor="bill-name" className="block text-xs font-medium text-foreground mb-1">
+            Bill / Expense Name <span className="text-destructive">*</span>
+          </label>
+          <input
+            id="bill-name"
+            type="text"
+            required
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="e.g. House Rent, WiFi Internet, Electricity"
+            className="w-full h-9 px-3 rounded-lg border border-input bg-background text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          />
         </div>
 
-        {error && (
-          <div
-            role="alert"
-            className="mt-4 flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive"
-          >
-            <AlertCircle className="h-4 w-4 shrink-0" />
-            <span>{error}</span>
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+        <div className="grid grid-cols-2 gap-3">
+          <MoneyInput id="bill-amount" label="Amount" calc={amountInput} required />
           <div>
-            <label htmlFor="bill-name" className="block text-xs font-medium text-foreground mb-1">
-              Bill / Expense Name <span className="text-destructive">*</span>
+            <label htmlFor="bill-due-day" className="block text-xs font-medium text-foreground mb-1">
+              Due Day of Month (1–31) <span className="text-destructive">*</span>
             </label>
             <input
-              id="bill-name"
-              type="text"
+              id="bill-due-day"
+              type="number"
+              min="1"
+              max="31"
               required
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. House Rent, WiFi Internet, Electricity"
-              className="w-full h-9 px-3 rounded-lg border border-input bg-background text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              value={dueDay}
+              onChange={(e) => setDueDay(e.target.value)}
+              className="w-full h-9 px-3 rounded-lg border border-input bg-background text-xs text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             />
           </div>
+        </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="bill-amount" className="block text-xs font-medium text-foreground mb-1">
-                Amount (৳) <span className="text-destructive">*</span>
-              </label>
-              <div className="relative">
-                <Calculator size={12} className="absolute right-3 top-2.5 text-muted-foreground/50" />
-                <input
-                  id="bill-amount"
-                  type="text"
-                  inputMode="decimal"
-                  required
-                  value={amountInput.displayValue}
-                  onChange={amountInput.handleChange}
-                  onBlur={amountInput.handleBlur}
-                  onKeyDown={amountInput.handleKeyDown}
-                  placeholder="5000.00  (e.g. 2000+3000)"
-                  className={cn(
-                    'w-full h-9 px-3 pr-9 rounded-lg border border-input bg-background text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
-                    amountInput.isExpression && 'border-primary/50 ring-1 ring-primary/20'
-                  )}
-                />
-              </div>
-              {amountInput.isExpression && amountInput.previewValue && (
-                <p className="mt-1 text-[11px] font-medium text-primary" role="status" aria-live="polite">
-                  = {formatMoney(amountInput.previewValue)}
-                </p>
-              )}
-            </div>
-            <div>
-              <label htmlFor="bill-due-day" className="block text-xs font-medium text-foreground mb-1">
-                Due Day of Month (1–31) <span className="text-destructive">*</span>
-              </label>
-              <input
-                id="bill-due-day"
-                type="number"
-                min="1"
-                max="31"
-                required
-                value={dueDay}
-                onChange={(e) => setDueDay(e.target.value)}
-                className="w-full h-9 px-3 rounded-lg border border-input bg-background text-xs text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="bill-frequency" className="block text-xs font-medium text-foreground mb-1">
-                Frequency
-              </label>
-              <select
-                id="bill-frequency"
-                value={frequency}
-                onChange={(e) => setFrequency(e.target.value as 'monthly' | 'yearly')}
-                className="w-full h-9 px-3 rounded-lg border border-input bg-background text-xs text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-              >
-                <option value="monthly">Monthly</option>
-                <option value="yearly">Yearly</option>
-              </select>
-            </div>
-            <div>
-              <label htmlFor="bill-category" className="block text-xs font-medium text-foreground mb-1">
-                Category
-              </label>
-              <select
-                id="bill-category"
-                value={categoryId}
-                onChange={(e) => setCategoryId(e.target.value)}
-                className="w-full h-9 px-3 rounded-lg border border-input bg-background text-xs text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-              >
-                <option value="">None / General</option>
-                {categories.map((c) => (
-                  <option key={c.id} value={String(c.id)}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
+        <div className="grid grid-cols-2 gap-3">
           <div>
-            <label htmlFor="bill-pref-account" className="block text-xs font-medium text-foreground mb-1">
-              Preferred Account (Optional)
+            <label htmlFor="bill-frequency" className="block text-xs font-medium text-foreground mb-1">
+              Frequency
             </label>
             <select
-              id="bill-pref-account"
-              value={preferredAccountId}
-              onChange={(e) => setPreferredAccountId(e.target.value)}
+              id="bill-frequency"
+              value={frequency}
+              onChange={(e) => setFrequency(e.target.value as 'monthly' | 'yearly')}
               className="w-full h-9 px-3 rounded-lg border border-input bg-background text-xs text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             >
-              <option value="">No preference</option>
-              {accounts.map((a) => (
-                <option key={a.id} value={String(a.id)}>
-                  {a.name}
+              <option value="monthly">Monthly</option>
+              <option value="yearly">Yearly</option>
+            </select>
+          </div>
+          <div>
+            <label htmlFor="bill-category" className="block text-xs font-medium text-foreground mb-1">
+              Category
+            </label>
+            <select
+              id="bill-category"
+              value={categoryId}
+              onChange={(e) => setCategoryId(e.target.value)}
+              className="w-full h-9 px-3 rounded-lg border border-input bg-background text-xs text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              <option value="">None / general</option>
+              {categories.map((c) => (
+                <option key={c.id} value={String(c.id)}>
+                  {c.name}
                 </option>
               ))}
             </select>
           </div>
+        </div>
 
-          <div className="flex justify-end gap-2 pt-2 border-t border-border">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={createMutation.isPending}
-              className="rounded-lg border border-border bg-background px-4 py-2 text-xs font-semibold text-foreground hover:bg-muted disabled:opacity-50 transition"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={createMutation.isPending}
-              className="rounded-lg bg-gradient-to-r from-electric-blue to-electric-sky px-4 py-2 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50 transition"
-            >
-              {createMutation.isPending ? 'Saving…' : 'Save Recurring Bill'}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+        <AccountSelect id="bill-pref-account" label="Preferred account" value={preferredAccountId} onChange={setPreferredAccountId} activeOnly emptyLabel="No preference" />
+
+        <div className="flex justify-end gap-2 pt-2 border-t border-border">
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={createMutation.isPending}
+            className="rounded-lg border border-border bg-background px-4 py-2 text-xs font-semibold text-foreground hover:bg-muted disabled:opacity-50 transition"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={createMutation.isPending}
+            className="rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-white hover:bg-primary/90 disabled:opacity-50 transition"
+          >
+            {createMutation.isPending ? 'Saving…' : 'Save recurring bill'}
+          </button>
+        </div>
+      </form>
+    </Modal>
   )
 }
 
@@ -479,7 +362,7 @@ export function BillsPage() {
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-navy">Recurring Bills & Fixed Expenses</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">Recurring bills & fixed expenses</h1>
           <p className="text-sm text-muted-foreground mt-0.5">
             Track fixed monthly commitments, utilities, and rent with automatic occurrence management
           </p>
@@ -487,17 +370,17 @@ export function BillsPage() {
         <button
           type="button"
           onClick={() => setIsNewBillOpen(true)}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-electric-blue to-electric-sky px-4 py-2 text-xs font-semibold text-white shadow transition hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-electric-blue focus-visible:ring-offset-2 active:scale-95"
+          className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-white shadow transition hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:scale-95"
         >
           <Plus className="h-4 w-4" />
-          <span>New Recurring Bill</span>
+          <span>New recurring bill</span>
         </button>
       </div>
 
       {/* Summary Metrics */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="rounded-xl border border-border bg-white p-5">
-          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Unpaid This Month</p>
+          <p className="text-xs font-semibold text-muted-foreground">Unpaid this month</p>
           <p className="text-2xl font-bold tracking-tight text-warning tabular-nums mt-1">
             {formatMoney(unpaidTotal)}
           </p>
@@ -507,7 +390,7 @@ export function BillsPage() {
         </div>
 
         <div className="rounded-xl border border-border bg-white p-5">
-          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Paid This Month</p>
+          <p className="text-xs font-semibold text-muted-foreground">Paid this month</p>
           <p className="text-2xl font-bold tracking-tight text-success tabular-nums mt-1">
             {formatMoney(paidTotal)}
           </p>
@@ -515,7 +398,7 @@ export function BillsPage() {
         </div>
 
         <div className="rounded-xl border border-border bg-white p-5">
-          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Active Bill Rules</p>
+          <p className="text-xs font-semibold text-muted-foreground">Active bill rules</p>
           <p className="text-2xl font-bold tracking-tight text-foreground tabular-nums mt-1">
             {billRules.length}
           </p>
@@ -586,22 +469,22 @@ export function BillsPage() {
               <button
                 type="button"
                 onClick={() => setIsNewBillOpen(true)}
-                className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-electric-blue to-electric-sky px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90 transition"
+                className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-white hover:bg-primary/90 transition"
               >
                 <Plus className="h-3.5 w-3.5" />
-                Add First Recurring Bill
+                Add first recurring bill
               </button>
             </div>
           ) : (
             <div className="rounded-xl border border-border bg-white overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
-                  <thead className="border-b border-border bg-muted/40 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  <thead className="border-b border-border bg-muted/40 text-xs font-semibold text-muted-foreground">
                     <tr>
                       <th scope="col" className="px-4 py-3">Bill</th>
                       <th scope="col" className="px-4 py-3">Category</th>
-                      <th scope="col" className="px-4 py-3">Due Date</th>
-                      <th scope="col" className="px-4 py-3">Preferred Account</th>
+                      <th scope="col" className="px-4 py-3">Due date</th>
+                      <th scope="col" className="px-4 py-3">Preferred account</th>
                       <th scope="col" className="px-4 py-3 text-right">Amount</th>
                       <th scope="col" className="px-4 py-3 text-center">Status</th>
                       <th scope="col" className="px-4 py-3 text-center w-28">
@@ -623,7 +506,7 @@ export function BillsPage() {
                             {occ.category_name || '—'}
                           </td>
                           <td className="px-4 py-3 text-muted-foreground font-mono">
-                            {occ.due_date}
+                            {formatDate(occ.due_date)}
                           </td>
                           <td className="px-4 py-3 text-muted-foreground">
                             {occ.preferred_account_name || '—'}
@@ -653,7 +536,7 @@ export function BillsPage() {
                               <button
                                 type="button"
                                 onClick={() => setSelectedOccurrence(occ)}
-                                className="rounded-lg bg-gradient-to-r from-electric-blue to-electric-sky px-3 py-1 text-[11px] font-semibold text-white hover:opacity-90 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-electric-blue"
+                                className="rounded-lg bg-primary px-3 py-1 text-[11px] font-semibold text-white hover:bg-primary/90 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                               >
                                 Mark as Paid
                               </button>
@@ -703,7 +586,7 @@ export function BillsPage() {
               <button
                 type="button"
                 onClick={() => setIsNewBillOpen(true)}
-                className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-electric-blue to-electric-sky px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90 transition"
+                className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-white hover:bg-primary/90 transition"
               >
                 <Plus className="h-3.5 w-3.5" /> Add Bill Rule
               </button>
@@ -712,14 +595,14 @@ export function BillsPage() {
             <div className="rounded-xl border border-border bg-white overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
-                  <thead className="border-b border-border bg-muted/40 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  <thead className="border-b border-border bg-muted/40 text-xs font-semibold text-muted-foreground">
                     <tr>
-                      <th scope="col" className="px-4 py-3">Rule Name</th>
+                      <th scope="col" className="px-4 py-3">Rule name</th>
                       <th scope="col" className="px-4 py-3">Amount</th>
                       <th scope="col" className="px-4 py-3">Frequency</th>
-                      <th scope="col" className="px-4 py-3">Due Day</th>
+                      <th scope="col" className="px-4 py-3">Due day</th>
                       <th scope="col" className="px-4 py-3">Category</th>
-                      <th scope="col" className="px-4 py-3">Preferred Account</th>
+                      <th scope="col" className="px-4 py-3">Preferred account</th>
                       <th scope="col" className="px-4 py-3 text-center">Status</th>
                     </tr>
                   </thead>

@@ -7,8 +7,8 @@ import { DashboardPage } from '@/pages/DashboardPage'
 import { TransactionsPage } from '@/pages/TransactionsPage'
 import { AccountsPage } from '@/pages/AccountsPage'
 import { BillsPage } from '@/pages/BillsPage'
-import { UpcomingPage } from '@/pages/UpcomingPage'
 import { BudgetPage } from '@/pages/BudgetPage'
+import UpcomingPage from '../pages/UpcomingPage'
 import { PeoplePage } from '@/pages/PeoplePage'
 import { AnalyticsPage } from '@/pages/AnalyticsPage'
 import { ProjectsPage } from '@/pages/ProjectsPage'
@@ -73,6 +73,8 @@ export const router = createBrowserRouter([
           { path: '/accounts', element: <AccountsPage /> },
           { path: '/bills', element: <BillsPage /> },
           { path: '/upcoming', element: <UpcomingPage /> },
+          { path: '/obligations', element: <Navigate to="/upcoming" replace /> },
+          { path: '/planned-spending', element: <Navigate to="/upcoming" replace /> },
           { path: '/budget', element: <BudgetPage /> },
           { path: '/people', element: <PeoplePage /> },
           { path: '/analytics', element: <AnalyticsPage /> },

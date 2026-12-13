@@ -43,3 +43,10 @@ export function daysUntil(dateStr: string, today: Date = new Date()): number {
   const b = Date.UTC(target.getFullYear(), target.getMonth(), target.getDate())
   return Math.round((b - a) / 86_400_000)
 }
+
+/** Display a YYYY-MM-DD (or ISO datetime) string as dd/mm/yyyy. */
+export function formatDate(dateStr: string | null | undefined): string {
+  if (!dateStr) return '—'
+  const [y, m, d] = dateStr.slice(0, 10).split('-')
+  return `${d}/${m}/${y}`
+}

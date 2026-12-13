@@ -1,9 +1,12 @@
 import { useState, useCallback } from 'react'
 import { toast } from 'sonner'
-import { Plus, Search, Filter, Trash2, TrendingDown, TrendingUp, ChevronDown, ChevronRight } from 'lucide-react'
+import { Plus, Search, Filter, Trash2, Pencil, TrendingDown, TrendingUp, ChevronDown, ChevronRight } from 'lucide-react'
 import { useTransactions, useDeleteTransaction, type TransactionFilters } from '@/hooks/useTransactions'
 import { useAccounts } from '@/hooks/useFinanceQueries'
-import { QuickAddModal } from '@/components/transactions/QuickAddModal'
+import { useQuickAdd } from '@/store/quickAddStore'
+import { TYPE_LABELS, amountColor, amountSign, isEditable } from '@/lib/transactions'
+import { formatDate } from '@/lib/date'
+import type { Transaction } from '@/types'
 import { ExportButton } from '@/components/shared/ExportButton'
 import { exportTransactionsCSV } from '@/hooks/useReportsQueries'
 import type { TransactionType } from '@/types'
@@ -12,37 +15,13 @@ import { getApiError } from '@/lib/api'
 import { DeleteDialog } from '@/components/shared/DeleteDialog'
 import { ErrorState } from '@/components/shared/ErrorState'
 
-// ── Type badge config ──────────────────────────────────────────────────────────
-const TYPE_LABELS: Record<TransactionType, string> = {
-  income: 'Income',
-  expense: 'Expense',
-  lending: 'Lent',
-  borrowing: 'Borrowed',
-  loan_repayment: 'Repayment',
-  loan_collection: 'Collected',
-}
-
 const TYPE_COLORS: Record<TransactionType, string> = {
   income: 'bg-success/10 text-success border-success/20',
   expense: 'bg-danger/10 text-danger border-danger/20',
-  lending: 'bg-warning/10 text-warning border-warning/20',
-  borrowing: 'bg-warning/10 text-warning border-warning/20',
+  lending: 'bg-warning/10 text-foreground border-warning/30',
+  borrowing: 'bg-warning/10 text-foreground border-warning/30',
   loan_repayment: 'bg-muted text-foreground border-border',
   loan_collection: 'bg-success/10 text-success border-success/20',
-}
-
-function amountColor(type: TransactionType): string {
-  const credit: TransactionType[] = ['income', 'borrowing', 'loan_collection']
-  const debit: TransactionType[] = ['expense', 'lending', 'loan_repayment']
-  if (credit.includes(type)) return 'text-success'
-  if (debit.includes(type)) return 'text-danger'
-  return 'text-foreground'
-}
-
-function amountSign(type: TransactionType): string {
-  const credit: TransactionType[] = ['income', 'borrowing', 'loan_collection']
-  if (credit.includes(type)) return '+'
-  return '−'
 }
 
 // ── Skeleton row ──────────────────────────────────────────────────────────────
@@ -70,9 +49,10 @@ interface FilterBarProps {
 }
 
 const TX_TYPE_OPTIONS: { value: string; label: string }[] = [
-  { value: '', label: 'All Types' },
+  { value: '', label: 'All types' },
   { value: 'income', label: 'Income' },
   { value: 'expense', label: 'Expense' },
+  { value: 'transfer', label: 'Transfer' },
   { value: 'lending', label: 'Lent' },
   { value: 'borrowing', label: 'Borrowed' },
   { value: 'loan_repayment', label: 'Repayment' },
@@ -149,7 +129,7 @@ function FilterBar({ filters, onFilterChange, onClear, accounts, hasActiveFilter
               onChange={(e) => onFilterChange({ account: e.target.value, page: 1 })}
               className="w-full h-9 px-3 rounded-lg border border-input bg-background text-xs text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             >
-              <option value="">All Accounts</option>
+              <option value="">All accounts</option>
               {accounts.map((a) => (
                 <option key={a.id} value={String(a.id)}>{a.name}</option>
               ))}
@@ -159,7 +139,7 @@ function FilterBar({ filters, onFilterChange, onClear, accounts, hasActiveFilter
           {/* From Date */}
           <div>
             <label htmlFor="tx-start" className="block text-xs font-medium text-muted-foreground mb-1">
-              From Date
+              From date
             </label>
             <input
               id="tx-start"
@@ -173,7 +153,7 @@ function FilterBar({ filters, onFilterChange, onClear, accounts, hasActiveFilter
           {/* To Date */}
           <div>
             <label htmlFor="tx-end" className="block text-xs font-medium text-muted-foreground mb-1">
-              To Date
+              To date
             </label>
             <div className="flex gap-2">
               <input
@@ -228,7 +208,8 @@ function TypeBadge({ type }: { type: TransactionType }) {
 export function TransactionsPage() {
   const [filters, setFilters] = useState<TransactionFilters>(EMPTY_FILTERS)
   const [pendingDeleteId, setPendingDeleteId] = useState<number | null>(null)
-  const [isQuickAddOpen, setIsQuickAddOpen] = useState(false)
+  const openQuickAdd = useQuickAdd((s) => s.open)
+  const edit = (tx: Transaction) => openQuickAdd({ editing: tx })
 
   const { data, isLoading, isError, refetch } = useTransactions(filters)
   const { data: accounts = [] } = useAccounts()
@@ -264,9 +245,9 @@ export function TransactionsPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-navy">Transactions</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">Transactions</h1>
           <p className="text-sm text-muted-foreground mt-0.5">
-            Audit trail of all income, expenses, and ledger transfers
+            Every income, expense and transfer
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -285,14 +266,6 @@ export function TransactionsPage() {
               },
             ]}
           />
-          <button
-            type="button"
-            onClick={() => setIsQuickAddOpen(true)}
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-electric-blue to-electric-sky px-4 py-2 text-xs font-semibold text-white shadow transition hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-electric-blue focus-visible:ring-offset-2 active:scale-95"
-          >
-            <Plus className="h-4 w-4" />
-            <span>Record Transaction</span>
-          </button>
         </div>
       </div>
 
@@ -334,16 +307,16 @@ export function TransactionsPage() {
                 onClick={handleClearFilters}
                 className="mt-4 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-muted transition"
               >
-                Clear Filters
+                Clear filters
               </button>
             ) : (
               <button
                 type="button"
-                onClick={() => setIsQuickAddOpen(true)}
-                className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-electric-blue to-electric-sky px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90 transition"
+                onClick={() => openQuickAdd()}
+                className="btn-primary mt-4"
               >
                 <Plus className="h-3.5 w-3.5" />
-                Record First Transaction
+                Record first transaction
               </button>
             )}
           </div>
@@ -369,7 +342,7 @@ export function TransactionsPage() {
                         {tx.description || tx.category_name || tx.income_source_name || TYPE_LABELS[tx.transaction_type]}
                       </p>
                       <p className="mt-0.5 text-xs text-muted-foreground truncate">
-                        {tx.transaction_date} · {tx.account_name}
+                        {formatDate(tx.transaction_date)} · {tx.account_name}
                         {(tx.category_name ?? tx.income_source_name) && tx.description
                           ? ` · ${tx.category_name ?? tx.income_source_name}`
                           : ''}
@@ -382,14 +355,26 @@ export function TransactionsPage() {
                       <span className={`text-sm font-semibold tabular-nums whitespace-nowrap ${amountColor(tx.transaction_type)}`}>
                         {amountSign(tx.transaction_type)}{formatMoney(tx.amount)}
                       </span>
+                      <div className="flex">
+                      {isEditable(tx.transaction_type) && (
+                        <button
+                          type="button"
+                          onClick={() => edit(tx)}
+                          aria-label={`Edit transaction of ${formatMoney(tx.amount)} on ${formatDate(tx.transaction_date)}`}
+                          className="inline-flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground transition"
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => setPendingDeleteId(tx.id)}
-                        aria-label={`Delete transaction of ${formatMoney(tx.amount)} on ${tx.transaction_date}`}
+                        aria-label={`Delete transaction of ${formatMoney(tx.amount)} on ${formatDate(tx.transaction_date)}`}
                         className="inline-flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground hover:bg-danger/10 hover:text-danger transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger"
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>
+                      </div>
                     </div>
                   </li>
                 ))}
@@ -398,15 +383,15 @@ export function TransactionsPage() {
           {/* Desktop: table */}
           <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left text-sm">
-              <thead className="border-b border-border bg-muted/40 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              <thead className="border-b border-border bg-muted/40 text-xs font-semibold text-muted-foreground">
                 <tr>
                   <th scope="col" className="px-4 py-3 whitespace-nowrap">Date</th>
                   <th scope="col" className="px-4 py-3">Type</th>
                   <th scope="col" className="px-4 py-3">Account</th>
-                  <th scope="col" className="px-4 py-3 whitespace-nowrap">Category / Source</th>
+                  <th scope="col" className="px-4 py-3 whitespace-nowrap">Category / source</th>
                   <th scope="col" className="px-4 py-3">Description</th>
                   <th scope="col" className="px-4 py-3 text-right">Amount</th>
-                  <th scope="col" className="px-4 py-3 text-center w-16">
+                  <th scope="col" className="px-4 py-3 text-center w-24">
                     <span className="sr-only">Actions</span>
                   </th>
                 </tr>
@@ -419,8 +404,8 @@ export function TransactionsPage() {
                         key={tx.id}
                         className="transition-colors hover:bg-muted/40 focus-within:bg-muted/40"
                       >
-                        <td className="px-4 py-3 text-muted-foreground font-mono whitespace-nowrap">
-                          {tx.transaction_date}
+                        <td className="px-4 py-3 text-muted-foreground tabular-nums whitespace-nowrap">
+                          {formatDate(tx.transaction_date)}
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap">
                           <TypeBadge type={tx.transaction_type} />
@@ -438,11 +423,22 @@ export function TransactionsPage() {
                           {amountSign(tx.transaction_type)}{formatMoney(tx.amount)}
                         </td>
                         <td className="px-4 py-3 text-center whitespace-nowrap">
+                          {isEditable(tx.transaction_type) && (
+                            <button
+                              type="button"
+                              onClick={() => edit(tx)}
+                              title="Edit transaction"
+                              aria-label={`Edit transaction of ${formatMoney(tx.amount)} on ${formatDate(tx.transaction_date)}`}
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground transition"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => setPendingDeleteId(tx.id)}
                             title="Delete transaction"
-                            aria-label={`Delete transaction of ${formatMoney(tx.amount)} on ${tx.transaction_date}`}
+                            aria-label={`Delete transaction of ${formatMoney(tx.amount)} on ${formatDate(tx.transaction_date)}`}
                             className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-danger/10 hover:text-danger transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
@@ -510,11 +506,6 @@ export function TransactionsPage() {
         />
       )}
 
-      {/* Quick Add Modal */}
-      <QuickAddModal
-        isOpen={isQuickAddOpen}
-        onClose={() => setIsQuickAddOpen(false)}
-      />
     </div>
   )
 }

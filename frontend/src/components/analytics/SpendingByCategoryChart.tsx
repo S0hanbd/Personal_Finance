@@ -7,15 +7,12 @@ import {
   ResponsiveContainer,
 } from 'recharts'
 import type { CategoryBreakdown } from '@/types/analytics'
+import { formatMoney } from '@/lib/money'
+import { CHART, categoryColor } from '@/lib/chartTheme'
 
 interface Props {
   data: CategoryBreakdown[]
 }
-
-const COLORS = [
-  '#172554', '#16A34A', '#D97706', '#DC2626', '#64748B',
-  '#7C3AED', '#0891B2', '#C026D3', '#EA580C', '#4F46E5',
-]
 
 export function SpendingByCategoryChart({ data }: Props) {
   const chartData = data.map((d) => ({
@@ -44,13 +41,13 @@ export function SpendingByCategoryChart({ data }: Props) {
           dataKey="amount"
           nameKey="category"
         >
-          {chartData.map((_entry, index) => (
-            <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+          {chartData.map((entry) => (
+            <Cell key={entry.category} fill={categoryColor(entry.category)} />
           ))}
         </Pie>
         <Tooltip
-          formatter={(value: number) => [`৳${value.toFixed(2)}`, 'Amount']}
-          contentStyle={{ borderRadius: '8px', border: '1px solid #E2E8F0' }}
+          formatter={(value: number) => [formatMoney(value), 'Amount']}
+          contentStyle={CHART.tooltip}
         />
         <Legend />
       </PieChart>

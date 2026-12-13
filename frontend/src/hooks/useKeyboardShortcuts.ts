@@ -139,20 +139,20 @@ export function useKeyboardShortcuts({ onQuickAddExpense, onQuickAddIncome, onQu
 
   // Return the list of shortcuts for the help modal
   const shortcuts: KeyboardShortcut[] = [
-    { key: 'G then D', label: 'Dashboard', description: 'Go to the dashboard overview', action: () => navigateIfNotHere(ROUTES.dashboard) },
+    { key: 'G then D', label: 'Home', description: 'Go to home', action: () => navigateIfNotHere(ROUTES.dashboard) },
     { key: 'G then T', label: 'Transactions', description: 'View and manage transactions', action: () => navigateIfNotHere(ROUTES.transactions) },
     { key: 'G then A', label: 'Accounts', description: 'Manage financial accounts', action: () => navigateIfNotHere(ROUTES.accounts) },
     { key: 'G then B', label: 'Bills', description: 'Track recurring bills', action: () => navigateIfNotHere(ROUTES.bills) },
-    { key: 'G then O', label: 'Upcoming', description: 'Upcoming one-off payments', action: () => navigateIfNotHere(ROUTES.upcoming) },
+    { key: 'G then O', label: 'Upcoming', description: 'Upcoming payments and planned spending', action: () => navigateIfNotHere(ROUTES.upcoming) },
     { key: 'G then U', label: 'Budget', description: 'Manage budgets', action: () => navigateIfNotHere(ROUTES.budget) },
     { key: 'G then P', label: 'People', description: 'Manage people and lending', action: () => navigateIfNotHere(ROUTES.people) },
     { key: 'G then L', label: 'Analytics', description: 'View analytics and reports', action: () => navigateIfNotHere(ROUTES.analytics) },
     { key: 'G then R', label: 'Projects', description: 'Manage financial projects', action: () => navigateIfNotHere(ROUTES.projects) },
     { key: 'G then M', label: 'Settings', description: 'App settings', action: () => navigateIfNotHere(ROUTES.settings) },
-    { key: 'E', label: 'Add Expense', description: 'Quick add a new expense', action: () => onQuickAddExpense?.() },
-    { key: 'I', label: 'Add Income', description: 'Quick add a new income', action: () => onQuickAddIncome?.() },
-    { key: 'V', label: 'Add Transfer', description: 'Quick add a new transfer', action: () => onQuickAddTransfer?.() },
-    { key: '?', label: 'Keyboard Shortcuts', description: 'Show this help dialog', action: () => onToggleHelp?.() },
+    { key: 'E', label: 'Add expense', description: 'Quick add a new expense', action: () => onQuickAddExpense?.() },
+    { key: 'I', label: 'Add income', description: 'Quick add a new income', action: () => onQuickAddIncome?.() },
+    { key: 'V', label: 'Add transfer', description: 'Quick add a new transfer', action: () => onQuickAddTransfer?.() },
+    { key: '?', label: 'Keyboard shortcuts', description: 'Show this help dialog', action: () => onToggleHelp?.() },
     { key: 'Escape', label: 'Close', description: 'Close modals and dialogs', action: () => {} },
   ]
 

@@ -8,10 +8,19 @@ Decimal.set({ precision: 20, rounding: Decimal.ROUND_HALF_UP })
 
 export type MoneyValue = string | Decimal
 
-export function formatMoney(amount: MoneyValue, currency = 'BDT'): string {
+/**
+ * The one ৳ formatter: Bangladeshi lakh grouping (3,63,870), no ".00" on
+ * whole amounts, real minus sign for negatives (−৳1,200).
+ * Accepts numbers only for chart axes/tooltips, which Recharts hands back as numbers.
+ */
+export function formatMoney(amount: MoneyValue | number): string {
   const d = new Decimal(amount)
-  const formatted = d.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
-  return currency === 'BDT' ? `৳${formatted}` : formatted
+  const [int, frac] = d.abs().toFixed(2).split('.')
+  const grouped = int.length > 3
+    ? `${int.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ',')},${int.slice(-3)}`
+    : int
+  const sign = d.isNegative() && !d.isZero() ? '−' : ''
+  return `${sign}৳${grouped}${frac === '00' ? '' : `.${frac}`}`
 }
 
 export function addMoney(a: MoneyValue, b: MoneyValue): Decimal {

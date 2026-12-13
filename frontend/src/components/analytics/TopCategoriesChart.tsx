@@ -8,6 +8,8 @@ import {
   ResponsiveContainer,
 } from 'recharts'
 import type { TopCategoryItem } from '@/types/analytics'
+import { formatMoney } from '@/lib/money'
+import { CHART } from '@/lib/chartTheme'
 
 interface Props {
   data: TopCategoryItem[]
@@ -30,14 +32,14 @@ export function TopCategoriesChart({ data }: Props) {
   return (
     <ResponsiveContainer width="100%" height={300}>
       <BarChart data={chartData} layout="vertical" margin={{ top: 5, right: 20, bottom: 5, left: 80 }}>
-        <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-        <XAxis type="number" tick={{ fontSize: 12 }} stroke="#64748B" tickFormatter={(v) => `৳${v}`} />
-        <YAxis type="category" dataKey="category" tick={{ fontSize: 12 }} stroke="#64748B" width={70} />
+        <CartesianGrid strokeDasharray="3 3" stroke={CHART.grid} />
+        <XAxis type="number" tick={{ fontSize: 12 }} stroke={CHART.axis} tickFormatter={formatMoney} width={84} />
+        <YAxis type="category" dataKey="category" tick={{ fontSize: 12 }} stroke={CHART.axis} width={70} />
         <Tooltip
-          formatter={(value: number) => [`৳${value.toFixed(2)}`, 'Spend']}
-          contentStyle={{ borderRadius: '8px', border: '1px solid #E2E8F0' }}
+          formatter={(value: number) => [formatMoney(value), 'Spend']}
+          contentStyle={CHART.tooltip}
         />
-        <Bar dataKey="amount" fill="#172554" radius={[0, 4, 4, 0]} name="Total Spend" />
+        <Bar dataKey="amount" fill={CHART.net} radius={[0, 4, 4, 0]} name="Total spend" />
       </BarChart>
     </ResponsiveContainer>
   )

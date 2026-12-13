@@ -9,12 +9,13 @@ import {
   ResponsiveContainer,
 } from 'recharts'
 import type { BalanceHistoryPoint } from '@/types/analytics'
+import { formatMoney } from '@/lib/money'
+import { CHART, SERIES_COLORS } from '@/lib/chartTheme'
 
 interface Props {
   data: BalanceHistoryPoint[]
 }
 
-const COLORS = ['#172554', '#16A34A', '#D97706', '#DC2626', '#64748B', '#7C3AED']
 
 export function AccountBalanceChart({ data }: Props) {
   if (!data.length) {
@@ -42,12 +43,12 @@ export function AccountBalanceChart({ data }: Props) {
   return (
     <ResponsiveContainer width="100%" height={300}>
       <AreaChart data={chartData} margin={{ top: 5, right: 20, bottom: 5, left: 0 }}>
-        <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-        <XAxis dataKey="date" tick={{ fontSize: 12 }} stroke="#64748B" />
-        <YAxis tick={{ fontSize: 12 }} stroke="#64748B" tickFormatter={(v) => `৳${v}`} />
+        <CartesianGrid strokeDasharray="3 3" stroke={CHART.grid} />
+        <XAxis dataKey="date" tick={{ fontSize: 12 }} stroke={CHART.axis} />
+        <YAxis tick={{ fontSize: 12 }} stroke={CHART.axis} tickFormatter={formatMoney} width={84} />
         <Tooltip
-          formatter={(value: number, name: string) => [`৳${value.toFixed(2)}`, name]}
-          contentStyle={{ borderRadius: '8px', border: '1px solid #E2E8F0' }}
+          formatter={(value: number, name: string) => [formatMoney(value), name]}
+          contentStyle={CHART.tooltip}
         />
         <Legend />
         {accounts.map((id, idx) => (
@@ -56,8 +57,8 @@ export function AccountBalanceChart({ data }: Props) {
             type="monotone"
             dataKey={accountMap.get(id)!}
             stackId="1"
-            stroke={COLORS[idx % COLORS.length]}
-            fill={COLORS[idx % COLORS.length]}
+            stroke={SERIES_COLORS[idx % SERIES_COLORS.length]}
+            fill={SERIES_COLORS[idx % SERIES_COLORS.length]}
             fillOpacity={0.15}
             name={accountMap.get(id)!}
           />

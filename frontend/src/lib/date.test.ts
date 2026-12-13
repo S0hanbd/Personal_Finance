@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { toLocalISODate, monthRange, daysUntil, todayLocal, parseLocalDate } from './date'
+import { toLocalISODate, monthRange, daysUntil, todayLocal, parseLocalDate, formatDate } from './date'
 
 describe('date helpers', () => {
   it('toLocalISODate uses local calendar fields, zero-padded', () => {
@@ -28,5 +28,11 @@ describe('date helpers', () => {
     expect(daysUntil('2026-05-11', lateEvening)).toBe(1)
     expect(daysUntil('2026-05-01', lateEvening)).toBe(-9)
     expect(daysUntil('2027-05-10', lateEvening)).toBe(365)
+  })
+
+  it('formatDate displays dd/mm/yyyy without timezone shifts', () => {
+    expect(formatDate('2026-03-07')).toBe('07/03/2026')
+    expect(formatDate('2026-03-07T23:30:00Z')).toBe('07/03/2026')
+    expect(formatDate('')).toBe('—')
   })
 })
