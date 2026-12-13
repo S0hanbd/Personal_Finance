@@ -99,8 +99,3 @@ class AccountTransferViewSet(viewsets.ModelViewSet):
             **serializer.validated_data
         )
         return Response(self.get_serializer(transfer).data, status=status.HTTP_201_CREATED)
-
-    def destroy(self, request, *args, **kwargs):
-        instance = self.get_object()
-        services.delete_transfer(instance)
-        return Response(status=status.HTTP_204_NO_CONTENT)

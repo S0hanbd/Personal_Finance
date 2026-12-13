@@ -1,32 +1,17 @@
-import { useState, useEffect } from 'react'
-import { User, Lock, LayoutGrid, Navigation } from 'lucide-react'
-import { useUserSettings } from '@/hooks/useSettingsQueries'
-import { useSettingsStore } from '@/store/settingsStore'
+import { useState } from 'react'
+import { User, Lock } from 'lucide-react'
 import { ProfileSettings } from '@/components/settings/ProfileSettings'
 import { PasswordSettings } from '@/components/settings/PasswordSettings'
-import { DashboardSettings } from '@/components/settings/DashboardSettings'
-import { NavigationSettings } from '@/components/settings/NavigationSettings'
 
-type TabType = 'profile' | 'password' | 'dashboard' | 'navigation'
+type TabType = 'profile' | 'password'
 
 const TABS: { id: TabType; label: string; icon: typeof User }[] = [
   { id: 'profile', label: 'Profile', icon: User },
   { id: 'password', label: 'Password', icon: Lock },
-  { id: 'dashboard', label: 'Dashboard', icon: LayoutGrid },
-  { id: 'navigation', label: 'Navigation', icon: Navigation },
 ]
 
 export function SettingsPage() {
   const [activeTab, setActiveTab] = useState<TabType>('profile')
-  const { data: settings } = useUserSettings()
-  const { loadSettings } = useSettingsStore()
-
-  // Load settings into store on first fetch
-  useEffect(() => {
-    if (settings) {
-      loadSettings(settings.dashboard_cards, settings.sidebar_items)
-    }
-  }, [settings, loadSettings])
 
   return (
     <div className="space-y-6">
@@ -59,8 +44,6 @@ export function SettingsPage() {
       <div role="tabpanel">
         {activeTab === 'profile' && <ProfileSettings />}
         {activeTab === 'password' && <PasswordSettings />}
-        {activeTab === 'dashboard' && <DashboardSettings />}
-        {activeTab === 'navigation' && <NavigationSettings />}
       </div>
     </div>
   )

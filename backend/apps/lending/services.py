@@ -1,10 +1,34 @@
 from decimal import Decimal
 from django.db import transaction as db_transaction
 from django.core.exceptions import ValidationError
+from django.db.models import DecimalField, Q, QuerySet, Sum, Value
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 from apps.accounts.models import FinancialAccount
 from apps.transactions.services import create_transaction
 from .models import Person, LoanRecord, LoanSettlement
+
+
+def _outstanding(loan_type: str, prefix: str = 'loans__'):
+    """SUM of remaining_amount over a person's active loans of one type (0 when none)."""
+    money = DecimalField(max_digits=15, decimal_places=2)
+    return Coalesce(
+        Sum(f'{prefix}remaining_amount', filter=Q(**{f'{prefix}loan_type': loan_type, f'{prefix}status': 'active'}),
+            output_field=money),
+        Value(Decimal('0.00'), output_field=money),
+    )
+
+
+def with_loan_totals(qs: QuerySet) -> QuerySet:
+    """Annotate people with total_lent / total_borrowed = what is still outstanding."""
+    return qs.annotate(total_lent=_outstanding('lent'), total_borrowed=_outstanding('borrowed'))
+
+
+def loan_totals(user) -> dict:
+    """Outstanding totals across all of the user's people."""
+    return LoanRecord.objects.filter(user=user).aggregate(
+        total_lent=_outstanding('lent', prefix=''), total_borrowed=_outstanding('borrowed', prefix=''),
+    )
 
 
 def _get_or_create_person(user, person_name: str, *, phone: str = "", email: str = "") -> Person:
@@ -56,10 +80,6 @@ def lend_money(
         description=f"Lent to {person.name}: {notes}",
     )
 
-    person = Person.objects.select_for_update().get(id=person.id)
-    person.total_lent += amount
-    person.save(update_fields=['total_lent', 'updated_at'])
-
     return loan
 
 
@@ -101,10 +121,6 @@ def borrow_money(
         description=f"Borrowed from {person.name}: {notes}",
     )
 
-    person = Person.objects.select_for_update().get(id=person.id)
-    person.total_borrowed += amount
-    person.save(update_fields=['total_borrowed', 'updated_at'])
-
     return loan
 
 
@@ -121,6 +137,8 @@ def record_settlement(
     if amount <= Decimal('0.00'):
         raise ValidationError({'amount': 'Amount must be greater than zero.'})
 
+    # remaining_amount is stored state: lock the loan so two settlements can't both pass the check.
+    loan = LoanRecord.objects.select_for_update().select_related('person').get(pk=loan.pk)
     if loan.status == 'settled':
         raise ValueError("Cannot settle an already settled loan.")
 
@@ -148,18 +166,6 @@ def record_settlement(
         loan.remaining_amount = Decimal('0.00')
         loan.status = 'settled'
     loan.save(update_fields=['remaining_amount', 'status', 'updated_at'])
-
-    if loan.loan_type == 'lent':
-        person_field = 'total_lent'
-    else:
-        person_field = 'total_borrowed'
-
-    person = Person.objects.select_for_update().get(id=loan.person.id)
-    setattr(person, person_field, max(
-        Decimal('0.00'),
-        getattr(person, person_field) - amount,
-    ))
-    person.save(update_fields=[person_field, 'updated_at'])
 
     settlement = LoanSettlement.objects.create(
         loan=loan,

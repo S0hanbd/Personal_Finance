@@ -108,13 +108,10 @@ export function useKeyboardShortcuts({ onQuickAddExpense, onQuickAddIncome, onQu
           navigateIfNotHere(ROUTES.bills)
           break
         case 'o':
-          navigateIfNotHere(ROUTES.obligations)
+          navigateIfNotHere(ROUTES.upcoming)
           break
         case 'u':
           navigateIfNotHere(ROUTES.budget)
-          break
-        case 's':
-          navigateIfNotHere(ROUTES.plannedSpending)
           break
         case 'p':
           navigateIfNotHere(ROUTES.people)
@@ -146,9 +143,8 @@ export function useKeyboardShortcuts({ onQuickAddExpense, onQuickAddIncome, onQu
     { key: 'G then T', label: 'Transactions', description: 'View and manage transactions', action: () => navigateIfNotHere(ROUTES.transactions) },
     { key: 'G then A', label: 'Accounts', description: 'Manage financial accounts', action: () => navigateIfNotHere(ROUTES.accounts) },
     { key: 'G then B', label: 'Bills', description: 'Track recurring bills', action: () => navigateIfNotHere(ROUTES.bills) },
-    { key: 'G then O', label: 'Obligations', description: 'View financial obligations', action: () => navigateIfNotHere(ROUTES.obligations) },
+    { key: 'G then O', label: 'Upcoming', description: 'Upcoming one-off payments', action: () => navigateIfNotHere(ROUTES.upcoming) },
     { key: 'G then U', label: 'Budget', description: 'Manage budgets', action: () => navigateIfNotHere(ROUTES.budget) },
-    { key: 'G then S', label: 'Planned Spending', description: 'View planned spending', action: () => navigateIfNotHere(ROUTES.plannedSpending) },
     { key: 'G then P', label: 'People', description: 'Manage people and lending', action: () => navigateIfNotHere(ROUTES.people) },
     { key: 'G then L', label: 'Analytics', description: 'View analytics and reports', action: () => navigateIfNotHere(ROUTES.analytics) },
     { key: 'G then R', label: 'Projects', description: 'Manage financial projects', action: () => navigateIfNotHere(ROUTES.projects) },

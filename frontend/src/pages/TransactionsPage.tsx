@@ -1,6 +1,6 @@
 import { useState, useCallback } from 'react'
 import { toast } from 'sonner'
-import { Plus, Search, Filter, Trash2, ArrowRightLeft, TrendingDown, TrendingUp, ChevronDown, ChevronRight } from 'lucide-react'
+import { Plus, Search, Filter, Trash2, TrendingDown, TrendingUp, ChevronDown, ChevronRight } from 'lucide-react'
 import { useTransactions, useDeleteTransaction, type TransactionFilters } from '@/hooks/useTransactions'
 import { useAccounts } from '@/hooks/useFinanceQueries'
 import { QuickAddModal } from '@/components/transactions/QuickAddModal'
@@ -16,39 +16,32 @@ import { ErrorState } from '@/components/shared/ErrorState'
 const TYPE_LABELS: Record<TransactionType, string> = {
   income: 'Income',
   expense: 'Expense',
-  transfer: 'Transfer',
   lending: 'Lent',
   borrowing: 'Borrowed',
   loan_repayment: 'Repayment',
   loan_collection: 'Collected',
-  held_money: 'Held',
-  return_held: 'Returned',
 }
 
 const TYPE_COLORS: Record<TransactionType, string> = {
   income: 'bg-success/10 text-success border-success/20',
   expense: 'bg-danger/10 text-danger border-danger/20',
-  transfer: 'bg-primary/10 text-primary border-primary/20',
   lending: 'bg-warning/10 text-warning border-warning/20',
   borrowing: 'bg-warning/10 text-warning border-warning/20',
   loan_repayment: 'bg-muted text-foreground border-border',
   loan_collection: 'bg-success/10 text-success border-success/20',
-  held_money: 'bg-muted text-foreground border-border',
-  return_held: 'bg-muted text-foreground border-border',
 }
 
 function amountColor(type: TransactionType): string {
-  const credit: TransactionType[] = ['income', 'borrowing', 'loan_collection', 'return_held']
-  const debit: TransactionType[] = ['expense', 'lending', 'loan_repayment', 'held_money']
+  const credit: TransactionType[] = ['income', 'borrowing', 'loan_collection']
+  const debit: TransactionType[] = ['expense', 'lending', 'loan_repayment']
   if (credit.includes(type)) return 'text-success'
   if (debit.includes(type)) return 'text-danger'
   return 'text-foreground'
 }
 
 function amountSign(type: TransactionType): string {
-  const credit: TransactionType[] = ['income', 'borrowing', 'loan_collection', 'return_held']
+  const credit: TransactionType[] = ['income', 'borrowing', 'loan_collection']
   if (credit.includes(type)) return '+'
-  if (type === 'transfer') return '↔ '
   return '−'
 }
 
@@ -80,7 +73,6 @@ const TX_TYPE_OPTIONS: { value: string; label: string }[] = [
   { value: '', label: 'All Types' },
   { value: 'income', label: 'Income' },
   { value: 'expense', label: 'Expense' },
-  { value: 'transfer', label: 'Transfer' },
   { value: 'lending', label: 'Lent' },
   { value: 'borrowing', label: 'Borrowed' },
   { value: 'loan_repayment', label: 'Repayment' },
@@ -228,7 +220,6 @@ function TypeBadge({ type }: { type: TransactionType }) {
     <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium ${badgeClass}`}>
       {type === 'income' && <TrendingUp className="mr-1 h-3 w-3" />}
       {type === 'expense' && <TrendingDown className="mr-1 h-3 w-3" />}
-      {type === 'transfer' && <ArrowRightLeft className="mr-1 h-3 w-3" />}
       {TYPE_LABELS[type] ?? type}
     </span>
   )

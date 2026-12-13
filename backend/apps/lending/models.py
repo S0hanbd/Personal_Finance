@@ -17,12 +17,6 @@ class Person(TimeStampedModel):
     phone = models.CharField(max_length=20, blank=True)
     email = models.EmailField(blank=True)
     notes = models.TextField(blank=True)
-    total_lent = models.DecimalField(
-        max_digits=15, decimal_places=2, default=0
-    )
-    total_borrowed = models.DecimalField(
-        max_digits=15, decimal_places=2, default=0
-    )
 
     class Meta:
         db_table = 'lending_person'

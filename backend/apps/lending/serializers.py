@@ -2,15 +2,13 @@
 from rest_framework import serializers
 from apps.accounts.models import FinancialAccount
 from .models import Person, LoanRecord, LoanSettlement
+from .services import with_loan_totals
 
 
 class PersonSerializer(serializers.ModelSerializer):
-    total_lent = serializers.DecimalField(
-        max_digits=15, decimal_places=2, coerce_to_string=True, read_only=True
-    )
-    total_borrowed = serializers.DecimalField(
-        max_digits=15, decimal_places=2, coerce_to_string=True, read_only=True
-    )
+    # Outstanding amounts, computed from active loans (see services.with_loan_totals).
+    total_lent = serializers.SerializerMethodField()
+    total_borrowed = serializers.SerializerMethodField()
 
     class Meta:
         model = Person
@@ -18,7 +16,21 @@ class PersonSerializer(serializers.ModelSerializer):
             'id', 'name', 'phone', 'email', 'notes',
             'total_lent', 'total_borrowed', 'created_at', 'updated_at',
         ]
-        read_only_fields = ['id', 'total_lent', 'total_borrowed', 'created_at', 'updated_at']
+        read_only_fields = ['id', 'created_at', 'updated_at']
+
+    def _totals(self, obj):
+        if not hasattr(obj, 'total_lent'):
+            obj.total_lent, obj.total_borrowed = (
+                with_loan_totals(Person.objects.filter(pk=obj.pk))
+                .values_list('total_lent', 'total_borrowed').get()
+            )
+        return obj
+
+    def get_total_lent(self, obj) -> str:
+        return f"{self._totals(obj).total_lent:.2f}"
+
+    def get_total_borrowed(self, obj) -> str:
+        return f"{self._totals(obj).total_borrowed:.2f}"
 
 
 class LoanRecordSerializer(serializers.ModelSerializer):

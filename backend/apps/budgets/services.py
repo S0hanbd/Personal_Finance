@@ -1,11 +1,7 @@
 from decimal import Decimal
-from datetime import date
-from django.db import transaction
 from django.db.models import Sum
-from django.utils import timezone
 from apps.transactions.models import Transaction
-from apps.transactions.services import create_transaction
-from .models import MonthlyBudget, PlannedPurchase
+from .models import MonthlyBudget
 
 
 def format_decimal(val) -> str:
@@ -136,42 +132,3 @@ def calculate_budget_performance(user, year: int, month: int):
         'notes': '',
         'category_breakdowns': [],
     }
-
-
-@transaction.atomic
-def settle_planned_purchase(
-    planned_item: PlannedPurchase,
-    account,
-    actual_amount: Decimal | None = None,
-    payment_date: date | None = None,
-    description: str | None = None,
-) -> tuple[PlannedPurchase, object]:
-    """
-    Records an expense transaction for a planned purchase, adjusts account balance,
-    and marks the planned purchase as purchased.
-    """
-    if planned_item.status == 'purchased':
-        raise ValueError("This planned purchase has already been completed.")
-    if planned_item.status == 'cancelled':
-        raise ValueError("This planned purchase was cancelled. Reopen it before buying.")
-
-    amount = actual_amount if actual_amount is not None else Decimal(str(planned_item.estimated_amount))
-    tx_date = payment_date or timezone.localdate()
-    tx_desc = description or f"Planned Purchase: {planned_item.name}"
-
-    tx = create_transaction(
-        user=planned_item.user,
-        account=account,
-        transaction_type='expense',
-        amount=amount,
-        category=planned_item.category,
-        description=tx_desc,
-        transaction_date=tx_date,
-    )
-
-    planned_item.status = 'purchased'
-    planned_item.purchased_transaction = tx
-    planned_item.purchased_at = timezone.now()
-    planned_item.save(update_fields=['status', 'purchased_transaction', 'purchased_at'])
-
-    return planned_item, tx

@@ -1,9 +1,8 @@
 from decimal import Decimal
 from django.db import transaction
 from rest_framework import serializers
-from apps.core.fields import UserOwnedPrimaryKeyRelatedField
 from apps.transactions.models import ExpenseCategory
-from .models import MonthlyBudget, BudgetCategory, PlannedPurchase
+from .models import MonthlyBudget, BudgetCategory
 
 
 class BudgetCategorySerializer(serializers.ModelSerializer):
@@ -90,55 +89,3 @@ class MonthlyBudgetSerializer(serializers.ModelSerializer):
         if allocations_data is not None:
             self._replace_allocations(instance, allocations_data)
         return instance
-
-
-PLANNED_EDITABLE_STATUSES = ('planned', 'saving', 'ready', 'cancelled')
-
-
-class PlannedPurchaseSerializer(serializers.ModelSerializer):
-    category = UserOwnedPrimaryKeyRelatedField(
-        queryset=ExpenseCategory.objects.all(), required=False, allow_null=True
-    )
-    category_name = serializers.CharField(source='category.name', read_only=True)
-    purchased_transaction_id = serializers.IntegerField(source='purchased_transaction.id', read_only=True)
-
-    class Meta:
-        model = PlannedPurchase
-        fields = [
-            'id',
-            'name',
-            'estimated_amount',
-            'target_date',
-            'category',
-            'category_name',
-            'priority',
-            'status',
-            'notes',
-            'purchased_transaction_id',
-            'purchased_at',
-            'created_at',
-            'updated_at',
-        ]
-        read_only_fields = ['id', 'purchased_transaction_id', 'purchased_at', 'created_at', 'updated_at']
-
-    def validate_status(self, value):
-        # 'purchased' is set only by the purchase action, which records the expense.
-        if value not in PLANNED_EDITABLE_STATUSES:
-            raise serializers.ValidationError("Use the purchase action to mark an item as purchased.")
-        if self.instance is not None and self.instance.status == 'purchased':
-            raise serializers.ValidationError(
-                "A purchased item cannot change status. Delete its expense transaction first."
-            )
-        return value
-
-
-class SettlePlannedPurchaseSerializer(serializers.Serializer):
-    account_id = serializers.IntegerField(required=True)
-    actual_amount = serializers.DecimalField(
-        max_digits=15,
-        decimal_places=2,
-        min_value=Decimal('0.01'),
-        required=False
-    )
-    payment_date = serializers.DateField(required=False)
-    description = serializers.CharField(required=False, allow_blank=True)

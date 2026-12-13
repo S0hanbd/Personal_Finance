@@ -22,7 +22,7 @@ def calculate_due_date(year: int, month: int, due_day: int) -> date:
 def generate_monthly_occurrences(user, period: str | None = None) -> list[RecurringExpenseOccurrence]:
     """
     Ensures that for a given user and target month (YYYY-MM), all active recurring bills
-    have an occurrence. Also marks overdue items.
+    have an occurrence. 'overdue' is derived at read time, never stored.
     """
     if not period:
         period = get_current_period()
@@ -39,7 +39,6 @@ def generate_monthly_occurrences(user, period: str | None = None) -> list[Recurr
     )
 
     created_or_found = []
-    today = timezone.localdate()
 
     for bill in bills:
         # Yearly bills fall due once a year, in the month they started.
@@ -47,21 +46,11 @@ def generate_monthly_occurrences(user, period: str | None = None) -> list[Recurr
             continue
         due_date = calculate_due_date(year, month, bill.due_day)
 
-        occurrence, created = RecurringExpenseOccurrence.objects.get_or_create(
+        occurrence, _ = RecurringExpenseOccurrence.objects.get_or_create(
             recurring_expense=bill,
             period=period,
-            defaults={
-                'due_date': due_date,
-                'amount': bill.amount,
-                'status': 'unpaid' if due_date >= today else 'overdue',
-            }
+            defaults={'due_date': due_date, 'amount': bill.amount},
         )
-
-        # If it was already there and unpaid but passed due_date, update to overdue
-        if not created and occurrence.status == 'unpaid' and occurrence.due_date < today:
-            occurrence.status = 'overdue'
-            occurrence.save(update_fields=['status'])
-
         created_or_found.append(occurrence)
 
     return created_or_found

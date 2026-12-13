@@ -52,7 +52,7 @@ class RecurringExpenseOccurrenceViewSet(viewsets.ReadOnlyModelViewSet):
         occurrences = self.get_queryset().filter(period=period)
         serializer = self.get_serializer(occurrences, many=True)
 
-        unpaid_total = occurrences.filter(status__in=['unpaid', 'overdue']).aggregate(
+        unpaid_total = occurrences.filter(status='unpaid').aggregate(
             total=Sum('amount')
         )['total'] or 0
 

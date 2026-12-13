@@ -34,7 +34,7 @@ class FinancialObligationSerializer(serializers.ModelSerializer):
         read_only_fields = ['id', 'paid_transaction', 'paid_at', 'created_at', 'updated_at']
 
     def get_is_overdue(self, obj) -> bool:
-        return obj.status in ('pending', 'overdue') and obj.due_date < timezone.localdate()
+        return obj.status == 'pending' and obj.due_date < timezone.localdate()
 
     def validate_status(self, value):
         # 'paid' is set only by the pay action; 'overdue' is derived from due_date.
@@ -42,7 +42,7 @@ class FinancialObligationSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("Status can only be set to pending or cancelled.")
         if self.instance is not None and self.instance.status == 'paid':
             raise serializers.ValidationError(
-                "A paid obligation cannot change status. Delete its payment transaction first."
+                "A paid item cannot change status. Delete its payment transaction first."
             )
         return value
 
@@ -63,6 +63,12 @@ class PayObligationSerializer(serializers.Serializer):
     account_id = serializers.IntegerField()
     payment_date = serializers.DateField(required=False)
     description = serializers.CharField(required=False, allow_blank=True, max_length=255)
+    amount = serializers.DecimalField(max_digits=15, decimal_places=2, required=False)
+
+    def validate_amount(self, value):
+        if value <= 0:
+            raise serializers.ValidationError("Amount must be greater than zero.")
+        return value
 
     def validate_account_id(self, value):
         user = self.context['request'].user

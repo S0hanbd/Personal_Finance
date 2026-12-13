@@ -1,8 +1,8 @@
 # Personal Finance Management System
 
-A comprehensive personal finance web application for tracking income, expenses, accounts, recurring bills, budgets, lending/borrowing, financial obligations, analytics, project finance, and exportable reports.
+A comprehensive personal finance web application for tracking income, expenses, accounts, recurring bills, budgets, upcoming payments, lending/borrowing, analytics, project finance, and exportable reports.
 
-**Currency:** BDT (৳) | **Timezone:** Asia/Dhaka | **ACID Compliance:** 100% verified ✓
+**Currency:** BDT (৳) | **Timezone:** Asia/Dhaka
 
 ## Tech Stack
 
@@ -19,19 +19,19 @@ A comprehensive personal finance web application for tracking income, expenses, 
 ## Features
 
 ### Core Financial Ledger
-- **Transactions** — Income, expense, and transfer recording with 24-hour edit window
-- **Accounts** — Multi-account balance tracking with atomic balance updates
+- **Transactions** — Income and expense recording; any past entry can be edited or deleted
+- **Transfers** — Money moved between your accounts (one system: `AccountTransfer`)
+- **Accounts** — Balances computed from the ledger (opening balance + transactions + transfers)
 - **Categories** — Expense categories and income sources
 - **Quick Add** — Calculator input, inline category/account creation, keyboard shortcuts
 
-### Recurring Bills & Obligations
-- **Recurring Bills** — Monthly bill scheduling with occurrence generation and payment tracking
-- **Financial Obligations** — Future obligation planning and payment recording
+### Bills & Upcoming Payments
+- **Recurring Bills** — Monthly/yearly bills with occurrence generation and payment tracking
+- **Upcoming** — One-off future payments (fees, planned purchases); pay records the expense, and the actual amount may differ from the estimate
 
-### Budget & Planned Purchases
+### Budget
 - **Monthly Budgets** — Category-based budget allocation with variable vs. fixed spending separation
 - **Budget Performance** — Real-time tracking with threshold alerts (Normal/Warning/Exceeded)
-- **Planned Purchases** — Purchase planning with lifecycle (Planned → Saving → Ready → Purchased)
 
 ### Lending & Borrowing
 - **Person Directory** — Contact management for lending relationships
@@ -49,8 +49,7 @@ A comprehensive personal finance web application for tracking income, expenses, 
 
 ### User Management
 - **Profile** — Personal info, avatar upload, password change
-- **Dashboard Settings** — Customize which summary cards appear on dashboard
-- **Navigation Settings** — Reorder and hide sidebar navigation items
+- **Registration** — Open by default; set `ALLOW_REGISTRATION=False` once your account exists
 
 ### Security & Production
 - JWT authentication with token refresh interceptor
@@ -105,12 +104,12 @@ pnpm dev
 │   ├── config/            # Django settings & WSGI
 │   └── apps/
 │       ├── core/          # Base models & utilities
-│       ├── authentication/ # JWT auth, profile, user settings
+│       ├── authentication/ # JWT auth, profile
 │       ├── accounts/      # Financial accounts
-│       ├── transactions/  # Core ledger (income/expense/transfer)
-│       ├── budgets/       # Monthly budgets & planned purchases
+│       ├── transactions/  # Core ledger (transactions + account transfers)
+│       ├── budgets/       # Monthly budgets
 │       ├── bills/         # Recurring expenses & occurrences
-│       ├── obligations/   # Future financial obligations
+│       ├── obligations/   # Upcoming one-off payments (/api/upcoming/)
 │       ├── lending/       # Lending, borrowing & person management
 │       ├── analytics/     # Aggregation services for charts
 │       ├── projects/      # Independent project finance
@@ -120,7 +119,7 @@ pnpm dev
 │       ├── components/    # Reusable UI (layout, shared, settings)
 │       ├── pages/         # Route pages (13 pages)
 │       ├── hooks/         # React Query hooks (10 domain hooks)
-│       ├── store/         # Zustand stores (auth, settings)
+│       ├── store/         # Zustand store (auth)
 │       ├── lib/           # api client, decimal.js money utils
 │       ├── types/         # TypeScript interfaces (money as string)
 │       └── router/        # React Router config
@@ -135,13 +134,11 @@ pnpm dev
 |--------|-----------|
 | **Auth** | `POST /api/auth/register/`, `POST /api/auth/login/`, `POST /api/auth/logout/`, `GET /api/auth/me/` |
 | **Profile** | `GET/PATCH /api/auth/profile/`, `POST /api/auth/change_password/` |
-| **Settings** | `GET/PATCH /api/auth/settings/` |
-| **Accounts** | `GET/POST /api/accounts/`, `GET/PUT/PATCH/DELETE /api/accounts/{id}/` |
-| **Transactions** | `GET/POST /api/transactions/`, `GET/PUT/PATCH/DELETE /api/transactions/{id}/` |
-| **Bills** | `GET/POST /api/bills/`, `GET/PUT/DELETE /api/bills/{id}/`, `POST /api/bills/{id}/pay/` |
+| **Accounts** | `GET/POST /api/accounts/`, `GET/PUT/PATCH/DELETE /api/accounts/{id}/` (`current_balance` is computed, read-only) |
+| **Transactions** | `GET/POST /api/transactions/`, `GET/PUT/PATCH/DELETE /api/transactions/{id}/`, `GET/POST/DELETE /api/transactions/transfers/` |
+| **Bills** | `GET/POST /api/bills/rules/`, `GET /api/bills/occurrences/current-month/`, `POST /api/bills/occurrences/{id}/pay/` |
 | **Budgets** | `GET/POST /api/budgets/monthly/`, `GET /api/budgets/monthly/performance/` |
-| **Planned Purchases** | `GET/POST /api/budgets/planned-purchases/`, `POST /api/budgets/planned-purchases/{id}/purchase/` |
-| **Obligations** | `GET/POST /api/obligations/`, `GET/PUT/DELETE /api/obligations/{id}/`, `POST /api/obligations/{id}/pay/` |
+| **Upcoming** | `GET/POST /api/upcoming/`, `GET/PATCH/DELETE /api/upcoming/{id}/`, `GET /api/upcoming/summary/`, `POST /api/upcoming/{id}/pay/` (`account_id`, optional `payment_date`, `amount`) |
 | **Lending** | `GET/POST /api/lending/people/`, `GET/POST /api/lending/loans/`, `POST /api/lending/loans/{id}/settle/` |
 | **Analytics** | `GET /api/analytics/monthly_trend/`, `GET /api/analytics/category_breakdown/`, `GET /api/analytics/spending_trends/`, `GET /api/analytics/balance_history/`, `GET /api/analytics/top_categories/`, `GET /api/analytics/budget_vs_actual/` |
 | **Projects** | `GET/POST /api/projects/`, `GET/PUT/DELETE /api/projects/{id}/`, `GET/POST /api/projects/{id}/items/` |
@@ -176,29 +173,15 @@ pnpm test -- --run  # Vitest
 cd backend
 .\venv\Scripts\python.exe manage.py check    # Django system check
 .\venv\Scripts\python.exe -m ruff check .    # Linting
-.\venv\Scripts\python.exe -m pytest          # 107 tests
+.\venv\Scripts\python.exe -m pytest
 ```
 
 ## Financial Integrity Rules
 
-- **No floating-point for money** — `DECIMAL(15,2)` in PostgreSQL; `decimal.js` in frontend
-- **Atomic balance updates** — `select_for_update()` with deadlock prevention (sorted ID ordering)
-- **100% ACID compliance** — All write operations wrapped in `@transaction.atomic`
-- **24-hour edit window** — Transactions can only be edited/deleted within 24 hours of creation
-- **Transfers** never recorded as income or expense
-- **Unpaid bills** do NOT reduce account balances
+- **No floating-point for money** — `DECIMAL(15,2)` in the database; `decimal.js` in the frontend
+- **Balances are computed, never cached** — `accounts/services.py::with_balances` is the single definition: opening balance + income/loan inflows − expenses/loan outflows + transfers in − transfers out. People's `total_lent` / `total_borrowed` are likewise summed from active loans.
+- **Multi-row writes are atomic** — pay/settle/lend services run in `@transaction.atomic`
+- **Transfers** are `AccountTransfer` rows, never income or expense
+- **Unpaid bills and upcoming payments** do NOT reduce balances until paid; "overdue" is derived from the due date on read
 - **Project finances** are completely separate from personal finances
-- **Ownership isolation** — All queries filtered by `user` to prevent cross-user data leaks
-
-## ACID Compliance
-
-The backend achieves **100% ACID compliance** across all 16 write functions:
-
-| Property | Score | Details |
-|----------|-------|---------|
-| **Atomicity** | 100% | All write functions wrapped in `@transaction.atomic` |
-| **Consistency** | 100% | All money fields use `DecimalField(15,2)`; zero `FloatField` |
-| **Isolation** | 100% | `select_for_update()` on all balance mutations; deadlock prevention via sorted ID ordering |
-| **Durability** | 100% | Django ORM + PostgreSQL 16 ensures committed transactions survive crashes |
-
-See [ACID_AUDIT_REPORT.md](ACID_AUDIT_REPORT.md) for the full audit details.
+- **Ownership isolation** — All queries filtered by `user`

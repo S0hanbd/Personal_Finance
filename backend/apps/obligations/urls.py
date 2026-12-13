@@ -3,7 +3,7 @@ from rest_framework.routers import DefaultRouter
 from . import views
 
 router = DefaultRouter()
-router.register(r'', views.FinancialObligationViewSet, basename='obligation')
+router.register(r'', views.FinancialObligationViewSet, basename='upcoming')
 
 urlpatterns = [
     path('', include(router.urls)),

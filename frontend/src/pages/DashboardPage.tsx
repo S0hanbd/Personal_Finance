@@ -24,7 +24,7 @@ import { ErrorState } from '@/components/shared/ErrorState'
 import { useAccounts } from '@/hooks/useFinanceQueries'
 import { useTransactions } from '@/hooks/useTransactions'
 import { useCurrentMonthBills } from '@/hooks/useBillsQueries'
-import { useObligationSummary } from '@/hooks/useObligationsQueries'
+import { useUpcomingSummary } from '@/hooks/useUpcomingQueries'
 import { useBudgetPerformance } from '@/hooks/useBudgetQueries'
 import { useSpendingTrends, useSpendingByCategory, useMonthlyIncomeExpense } from '@/hooks/useAnalyticsQueries'
 import { QuickAddModal } from '@/components/transactions/QuickAddModal'
@@ -89,7 +89,7 @@ export function DashboardPage() {
     isLoading: obligationLoading,
     isError: obligationError,
     refetch: refetchObligations,
-  } = useObligationSummary()
+  } = useUpcomingSummary()
 
   const {
     data: budgetData,
@@ -435,8 +435,8 @@ export function DashboardPage() {
             ) : (
               <div className="divide-y divide-border">
                 {recentTransactions.map((tx: Transaction) => {
-                  const isCredit = ['income', 'borrowing', 'loan_collection', 'return_held'].includes(tx.transaction_type)
-                  const isTransfer = tx.transaction_type === 'transfer'
+                  const isCredit = ['income', 'borrowing', 'loan_collection'].includes(tx.transaction_type)
+                  const isTransfer = false
 
                   return (
                     <div

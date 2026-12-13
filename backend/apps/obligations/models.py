@@ -5,10 +5,13 @@ from apps.transactions.models import ExpenseCategory, Transaction
 
 
 class FinancialObligation(TimeStampedModel):
+    """An upcoming one-off payment (fee, planned purchase, ...), exposed at /api/upcoming/.
+
+    'overdue' is not stored: it is derived from due_date when serialized.
+    """
     STATUS_CHOICES = [
         ('pending', 'Pending'),
         ('paid', 'Paid'),
-        ('overdue', 'Overdue'),
         ('cancelled', 'Cancelled'),
     ]
 

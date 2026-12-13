@@ -1,19 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import api from '@/lib/api'
-import { invalidateMoney } from '@/lib/invalidate'
-import type {
-  BudgetPerformance,
-  PlannedPurchase,
-  CreateMonthlyBudgetPayload,
-  CreatePlannedPurchasePayload,
-  SettlePlannedPurchasePayload,
-} from '@/types'
-
-function extractResults<T>(data: { results?: T[] } | T[]): T[] {
-  if (Array.isArray(data)) return data
-  if (data && Array.isArray(data.results)) return data.results
-  return []
-}
+import type { BudgetPerformance, CreateMonthlyBudgetPayload } from '@/types'
 
 export function useBudgetPerformance(year?: number, month?: number) {
   return useQuery<BudgetPerformance>({
@@ -41,72 +28,3 @@ export function useUpsertMonthlyBudget() {
     },
   })
 }
-
-export function usePlannedPurchases(filters?: { status?: string; priority?: string }) {
-  return useQuery<PlannedPurchase[]>({
-    queryKey: ['planned-purchases', filters],
-    queryFn: async () => {
-      const params: Record<string, string> = {}
-      if (filters?.status && filters.status !== 'all') params.status = filters.status
-      if (filters?.priority && filters.priority !== 'all') params.priority = filters.priority
-      const res = await api.get('/budgets/planned-purchases/', { params })
-      return extractResults<PlannedPurchase>(res.data)
-    },
-  })
-}
-
-export function useCreatePlannedPurchase() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: async (payload: CreatePlannedPurchasePayload) => {
-      const res = await api.post('/budgets/planned-purchases/', payload)
-      return res.data
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['planned-purchases'] })
-    },
-  })
-}
-
-export function useUpdatePlannedPurchase() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: async ({ id, data }: { id: number; data: Partial<PlannedPurchase> }) => {
-      const res = await api.patch(`/budgets/planned-purchases/${id}/`, data)
-      return res.data
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['planned-purchases'] })
-    },
-  })
-}
-
-export function useSettlePlannedPurchase() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: async ({
-      id,
-      payload,
-    }: {
-      id: number
-      payload: SettlePlannedPurchasePayload
-    }) => {
-      const res = await api.post(`/budgets/planned-purchases/${id}/purchase/`, payload)
-      return res.data
-    },
-    onSuccess: () => invalidateMoney(queryClient),
-  })
-}
-
-export function useDeletePlannedPurchase() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: async (id: number) => {
-      await api.delete(`/budgets/planned-purchases/${id}/`)
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['planned-purchases'] })
-    },
-  })
-}
-

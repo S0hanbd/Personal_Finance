@@ -12,33 +12,33 @@ def pay_obligation(
     account,
     payment_date: date | None = None,
     description: str | None = None,
+    amount: Decimal | None = None,
 ) -> tuple[FinancialObligation, object]:
-    """
-    Records an expense transaction deducting from the chosen account and marks
-    the future obligation as paid.
-    """
-    if obligation.status == 'paid':
-        raise ValueError("This obligation has already been paid.")
-    if obligation.status == 'cancelled':
-        raise ValueError("This obligation was cancelled and cannot be paid.")
+    """Record the expense for an upcoming payment and mark it paid.
 
-    tx_date = payment_date or timezone.localdate()
-    tx_description = description or f"Obligation Payment: {obligation.name}"
+    `amount` overrides the estimate when the real price differed; the item then
+    keeps the amount actually paid.
+    """
+    obligation = FinancialObligation.objects.select_for_update().get(pk=obligation.pk)
+    if obligation.status == 'paid':
+        raise ValueError("This payment has already been made.")
+    if obligation.status == 'cancelled':
+        raise ValueError("This payment was cancelled and cannot be paid.")
 
     tx = create_transaction(
         user=obligation.user,
         account=account,
         transaction_type='expense',
-        amount=Decimal(str(obligation.amount)),
+        amount=amount if amount is not None else obligation.amount,
         category=obligation.category,
-        description=tx_description,
-        transaction_date=tx_date,
+        description=description or f"Payment: {obligation.name}",
+        transaction_date=payment_date or timezone.localdate(),
     )
 
+    obligation.amount = tx.amount
     obligation.status = 'paid'
     obligation.paid_transaction = tx
     obligation.paid_at = timezone.now()
-    obligation.save(update_fields=['status', 'paid_transaction', 'paid_at'])
+    obligation.save(update_fields=['amount', 'status', 'paid_transaction', 'paid_at', 'updated_at'])
 
     return obligation, tx
-

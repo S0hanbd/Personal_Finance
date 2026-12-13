@@ -1,6 +1,5 @@
 from django.contrib.auth import get_user_model
 from rest_framework import serializers
-from .models import UserSettings
 
 User = get_user_model()
 
@@ -10,7 +9,7 @@ class RegisterSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = User
-        fields = ('id', 'username', 'email', 'password', 'timezone', 'default_currency')
+        fields = ('id', 'username', 'email', 'password')
 
     def create(self, validated_data):
         return User.objects.create_user(**validated_data)
@@ -19,7 +18,7 @@ class RegisterSerializer(serializers.ModelSerializer):
 class UserSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
-        fields = ('id', 'username', 'email', 'timezone', 'default_currency')
+        fields = ('id', 'username', 'email')
         read_only_fields = ('id',)
 
 
@@ -29,7 +28,7 @@ class ProfileSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
         fields = ('id', 'username', 'email', 'first_name', 'last_name', 'phone',
-                  'bio', 'profile_picture', 'profile_picture_url', 'timezone', 'default_currency')
+                  'bio', 'profile_picture', 'profile_picture_url')
         read_only_fields = ('id', 'profile_picture_url')
 
     def get_profile_picture_url(self, obj):
@@ -49,10 +48,3 @@ class PasswordChangeSerializer(serializers.Serializer):
         if attrs['new_password1'] != attrs['new_password2']:
             raise serializers.ValidationError({'new_password2': 'Passwords do not match.'})
         return attrs
-
-
-class UserSettingsSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = UserSettings
-        fields = ('id', 'user', 'dashboard_cards', 'sidebar_items')
-        read_only_fields = ('id', 'user')

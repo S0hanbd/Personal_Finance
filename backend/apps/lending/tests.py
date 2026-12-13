@@ -1,9 +1,10 @@
 from datetime import date
 from decimal import Decimal
+from apps.accounts.services import account_balance
 import pytest
 from apps.accounts.models import FinancialAccount
 from apps.lending.models import Person, LoanSettlement
-from apps.lending.services import lend_money, borrow_money, record_settlement
+from apps.lending.services import lend_money, borrow_money, record_settlement, with_loan_totals
 
 
 @pytest.fixture
@@ -13,7 +14,6 @@ def lending_setup(db, user, auth_client):
         name='Main Bank',
         account_type='bank',
         opening_balance=Decimal('50000.00'),
-        current_balance=Decimal('50000.00'),
     )
     return {'user': user, 'client': auth_client, 'account': account}
 
@@ -36,11 +36,11 @@ class TestLendingServices:
         assert loan.remaining_amount == Decimal('5000.00')
         assert loan.status == 'active'
 
-        person = Person.objects.get(name='Rahim')
+        person = with_loan_totals(Person.objects.filter(name='Rahim')).get()
         assert person.total_lent == Decimal('5000.00')
 
         account.refresh_from_db()
-        assert account.current_balance == Decimal('45000.00')
+        assert account_balance(account) == Decimal('45000.00')
 
         # The disbursement is not a repayment, so it is not recorded as a settlement.
         assert LoanSettlement.objects.filter(loan=loan).count() == 0
@@ -60,11 +60,11 @@ class TestLendingServices:
         assert loan.loan_type == 'borrowed'
         assert loan.remaining_amount == Decimal('3000.00')
 
-        person = Person.objects.get(name='Karim')
+        person = with_loan_totals(Person.objects.filter(name='Karim')).get()
         assert person.total_borrowed == Decimal('3000.00')
 
         account.refresh_from_db()
-        assert account.current_balance == Decimal('53000.00')
+        assert account_balance(account) == Decimal('53000.00')
 
     def test_partial_settlement_reduces_remaining(self, lending_setup):
         user = lending_setup['user']
@@ -174,7 +174,7 @@ class TestLendingAPI:
         assert res.data['remaining_amount'] == '5000.00'
 
         account.refresh_from_db()
-        assert account.current_balance == Decimal('45000.00')
+        assert account_balance(account) == Decimal('45000.00')
 
     def test_borrow_money_api(self, lending_setup):
         client = lending_setup['client']
@@ -189,7 +189,7 @@ class TestLendingAPI:
         assert res.data['loan_type'] == 'borrowed'
 
         account.refresh_from_db()
-        assert account.current_balance == Decimal('53000.00')
+        assert account_balance(account) == Decimal('53000.00')
 
     def test_settle_loan_api(self, lending_setup):
         client = lending_setup['client']
@@ -229,6 +229,14 @@ class TestLendingAPI:
         assert res.data['total_lent'] == '5000.00'
         assert res.data['total_borrowed'] == '3000.00'
         assert res.data['net_position'] == '2000.00'
+
+        # Totals are what is still outstanding: settlements reduce them.
+        loan_id = next(r['id'] for r in client.get('/api/lending/loans/').data['results'] if r['loan_type'] == 'lent')
+        client.post(f'/api/lending/loans/{loan_id}/settle/', {'amount': '1500.00', 'account_id': account.id})
+        assert client.get('/api/lending/people/summary/').data['total_lent'] == '3500.00'
+        people = {p['name']: p for p in client.get('/api/lending/people/').data['results']}
+        assert people['Rahim']['total_lent'] == '3500.00'
+        assert people['Karim']['total_borrowed'] == '3000.00'
 
     def test_people_list_api(self, lending_setup):
         client = lending_setup['client']

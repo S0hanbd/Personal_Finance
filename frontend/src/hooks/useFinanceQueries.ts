@@ -132,17 +132,4 @@ export function useCreateAccount() {
   })
 }
 
-export function useReconcileAccount() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: async (accountId: number): Promise<{ status: string; current_balance: string }> => {
-      const res = await api.post(`/accounts/${accountId}/reconcile/`)
-      return res.data
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['accounts'] })
-    },
-  })
-}
-
 
