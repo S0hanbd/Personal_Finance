@@ -49,6 +49,8 @@ export function DashboardPage() {
   const accounts = accountsQuery.data ?? []
   const activeAccounts = accounts.filter((a) => a.status === 'active')
   const totalBalance = sumMoney(activeAccounts.map((a) => a.current_balance))
+  const cashAccounts = activeAccounts.filter((a) => a.account_type === 'cash')
+  const cashBalance = sumMoney(cashAccounts.map((a) => a.current_balance))
 
   // Stats and chart share one source, so "net" always matches the chart
   const thisMonth = useMemo(() => {
@@ -82,15 +84,27 @@ export function DashboardPage() {
       {/* Primary figure */}
       <section className="card p-6" aria-live="polite">
         <h1 className="sr-only">Home</h1>
-        <p className="text-sm text-muted-foreground">Total balance</p>
         {accountsQuery.isError ? (
           <ErrorState message="Could not load your accounts." onRetry={() => accountsQuery.refetch()} />
         ) : accountsQuery.isLoading ? (
-          <div className="mt-2 h-9 w-48 animate-pulse rounded bg-muted" aria-hidden="true" />
+          <div className="h-14 w-48 animate-pulse rounded bg-muted" aria-hidden="true" />
         ) : (
-          <p className={cn('mt-1 text-4xl font-bold tabular-nums tracking-tight', totalBalance.isNegative() ? 'text-danger' : 'text-foreground')}>
-            {formatMoney(totalBalance)}
-          </p>
+          <div className="flex flex-wrap gap-x-12 gap-y-3">
+            <div>
+              <p className="text-sm text-muted-foreground">Total balance</p>
+              <p className={cn('mt-1 text-4xl font-bold tabular-nums tracking-tight', totalBalance.isNegative() ? 'text-danger' : 'text-foreground')}>
+                {formatMoney(totalBalance)}
+              </p>
+            </div>
+            {cashAccounts.length > 0 && (
+              <div>
+                <p className="text-sm text-muted-foreground">Cash balance</p>
+                <p className={cn('mt-1 text-4xl font-bold tabular-nums tracking-tight', cashBalance.isNegative() ? 'text-danger' : 'text-foreground')}>
+                  {formatMoney(cashBalance)}
+                </p>
+              </div>
+            )}
+          </div>
         )}
         <Link to="/accounts" className="mt-2 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground hover:underline">
           Across {activeAccounts.length} active account{activeAccounts.length === 1 ? '' : 's'}
