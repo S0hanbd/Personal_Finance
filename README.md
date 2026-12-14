@@ -185,3 +185,16 @@ cd backend
 - **Unpaid bills and upcoming payments** do NOT reduce balances until paid; "overdue" is derived from the due date on read
 - **Project finances** are completely separate from personal finances
 - **Ownership isolation** — All queries filtered by `user`
+
+## Desktop app (Windows)
+
+Double-click the **FinanceTracer** desktop shortcut. It runs `desktop/app.pyw` with
+`backend/venv/Scripts/pythonw.exe`, serves the app on `127.0.0.1:8765` and opens it in an Edge
+window. Closing the window stops it. Log: `%LOCALAPPDATA%\FinanceTracer\app.log`.
+
+After changing the frontend, rebuild it:
+
+```
+cd frontend
+pnpm build:desktop
+```

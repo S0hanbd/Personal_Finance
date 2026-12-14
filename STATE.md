@@ -381,3 +381,7 @@ pnpm.cmd run dev --host 127.0.0.1 --port 5173
 * Removal is a soft delete (`status='removed'`): ledger rows stay, the account is hidden and rejects new money movements, its name can be reused. There is no restore UI.
 * Verified: 149 backend tests, ruff, typecheck, lint, 21 frontend tests; browser check of edit/remove/history.
 * Migration: `accounts.0005`.
+
+## 8. Desktop App (2026-12-15)
+* `desktop/app.pyw` + `config/settings/desktop.py`: one local server (port 8765) for UI and API, shown in an Edge app window; the desktop shortcut starts it.
+* **After any frontend change run `pnpm.cmd build:desktop`** (output: `frontend/dist-desktop`), or the desktop app keeps showing the old UI.
