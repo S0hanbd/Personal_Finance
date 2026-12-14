@@ -141,7 +141,7 @@ frontend/src/
 | Domain | Endpoints |
 |--------|-----------|
 | Auth | `POST /api/auth/register/`, `POST /api/auth/login/`, `POST /api/auth/logout/`, `GET /api/auth/me/`, `GET/PATCH /api/auth/profile/`, `POST /api/auth/change_password/` |
-| Accounts | `GET/POST /api/accounts/`, `GET/PUT/PATCH/DELETE /api/accounts/{id}/` |
+| Accounts | `GET/POST /api/accounts/`, `GET/PUT/PATCH/DELETE /api/accounts/{id}/`, `GET /api/accounts/history/` |
 | Transactions | `GET/POST /api/transactions/`, `GET/PUT/PATCH/DELETE /api/transactions/{id}/` |
 | Bills | `GET/POST /api/bills/`, `GET/PUT/DELETE /api/bills/{id}/`, `POST /api/bills/{id}/pay/` |
 | Budgets | `GET/POST /api/budgets/monthly/`, `GET /api/budgets/monthly/performance/` |
@@ -375,3 +375,9 @@ pnpm.cmd run dev --host 127.0.0.1 --port 5173
 * Frontend lint: `pnpm.cmd lint` (Pass — 0 errors)
 * Frontend vitest: `pnpm.cmd test -- --run` (5/5 passed)
 * Frontend build: `pnpm.cmd run build` (Pass — exit 0)
+
+## 7. Account Edit / Remove / History (2026-12-15)
+* Accounts page: Edit, Remove and History. Edits and removals are stored in `AccountChangeLog`.
+* Removal is a soft delete (`status='removed'`): ledger rows stay, the account is hidden and rejects new money movements, its name can be reused. There is no restore UI.
+* Verified: 149 backend tests, ruff, typecheck, lint, 21 frontend tests; browser check of edit/remove/history.
+* Migration: `accounts.0005`.

@@ -1,7 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import api from '@/lib/api'
 import { invalidateMoney } from '@/lib/invalidate'
-import type { FinancialAccount, IncomeSource, ExpenseCategory, Transaction } from '@/types'
+import type { AccountChange, FinancialAccount, IncomeSource, ExpenseCategory, Transaction } from '@/types'
 
 // Helper to extract list from paginated or non-paginated responses
 function extractResults<T>(data: { results?: T[] } | T[]): T[] {
@@ -132,4 +132,31 @@ export function useCreateAccount() {
   })
 }
 
+export function useUpdateAccount() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, ...payload }: { id: number; name: string; account_type: string; opening_balance: string; description: string }): Promise<FinancialAccount> => {
+      const res = await api.patch(`/accounts/${id}/`, payload)
+      return res.data
+    },
+    // Names and balances show up all over the app: refresh everything.
+    onSuccess: () => queryClient.invalidateQueries(),
+  })
+}
 
+export function useRemoveAccount() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: number) => {
+      await api.delete(`/accounts/${id}/`)
+    },
+    onSuccess: () => queryClient.invalidateQueries(),
+  })
+}
+
+export function useAccountHistory() {
+  return useQuery<AccountChange[]>({
+    queryKey: ['account-history'],
+    queryFn: async () => (await api.get('/accounts/history/')).data,
+  })
+}

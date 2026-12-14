@@ -11,7 +11,7 @@ class RecurringExpenseSerializer(serializers.ModelSerializer):
         queryset=ExpenseCategory.objects.all(), required=False, allow_null=True
     )
     preferred_account = UserOwnedPrimaryKeyRelatedField(
-        queryset=FinancialAccount.objects.all(), required=False, allow_null=True
+        queryset=FinancialAccount.objects.exclude(status='removed'), required=False, allow_null=True
     )
     category_name = serializers.CharField(source='category.name', read_only=True)
     preferred_account_name = serializers.CharField(source='preferred_account.name', read_only=True)
@@ -87,6 +87,6 @@ class PayBillOccurrenceSerializer(serializers.Serializer):
 
     def validate_account_id(self, value):
         user = self.context['request'].user
-        if not FinancialAccount.objects.filter(id=value, user=user).exists():
+        if not FinancialAccount.objects.filter(id=value, user=user).exclude(status='removed').exists():
             raise serializers.ValidationError("Invalid account selected.")
         return value

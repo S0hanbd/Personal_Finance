@@ -8,15 +8,24 @@ import {
   ArrowRightLeft,
   RefreshCw,
   AlertCircle,
+  History,
+  Pencil,
+  Trash2,
 } from 'lucide-react'
-import { useAccounts, useCreateAccount } from '@/hooks/useFinanceQueries'
+import {
+  useAccountHistory,
+  useAccounts,
+  useCreateAccount,
+  useRemoveAccount,
+  useUpdateAccount,
+} from '@/hooks/useFinanceQueries'
 import { useCalculatorInput } from '@/hooks/useCalculatorInput'
 import { Modal } from '@/components/ui/Modal'
 import { MoneyInput } from '@/components/ui/MoneyInput'
 import { useQuickAdd } from '@/store/quickAddStore'
 import { formatMoney, sumMoney, parseMoney } from '@/lib/money'
 import { getApiError } from '@/lib/api'
-import type { FinancialAccount, AccountType } from '@/types'
+import type { AccountChange, FinancialAccount, AccountType } from '@/types'
 
 // ── Icons & Colors per Account Type ──────────────────────────────────────────
 const ACCOUNT_TYPE_CONFIG: Record<
@@ -49,14 +58,16 @@ const ACCOUNT_TYPE_CONFIG: Record<
   },
 }
 
-// ── New account modal ────────────────────────────────────────────────────────
-function NewAccountModal({ onClose }: { onClose: () => void }) {
-  const [name, setName] = useState('')
-  const [accountType, setAccountType] = useState<AccountType>('cash')
-  const openingBalance = useCalculatorInput()
-  const [description, setDescription] = useState('')
+// ── New / edit account modal ─────────────────────────────────────────────────
+function AccountFormModal({ account, onClose }: { account?: FinancialAccount; onClose: () => void }) {
+  const [name, setName] = useState(account?.name ?? '')
+  const [accountType, setAccountType] = useState<AccountType>(account?.account_type ?? 'cash')
+  const openingBalance = useCalculatorInput({ initialValue: account?.opening_balance ?? '' })
+  const [description, setDescription] = useState(account?.description ?? '')
   const [error, setError] = useState<string | null>(null)
   const createMutation = useCreateAccount()
+  const updateMutation = useUpdateAccount()
+  const isPending = createMutation.isPending || updateMutation.isPending
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
@@ -65,17 +76,17 @@ function NewAccountModal({ onClose }: { onClose: () => void }) {
     const parsed = parseMoney(openingBalance.resolvedValue || '0')
     if (parsed.isNegative()) return setError('Opening balance cannot be negative.')
 
-    createMutation.mutate(
-      { name: name.trim(), account_type: accountType, opening_balance: parsed.toFixed(2), description: description.trim() },
-      {
-        onSuccess: onClose,
-        onError: (err: unknown) => setError(getApiError(err, 'Could not create the account. Check your connection and try again.')),
-      },
-    )
+    const payload = { name: name.trim(), account_type: accountType, opening_balance: parsed.toFixed(2), description: description.trim() }
+    const callbacks = {
+      onSuccess: onClose,
+      onError: (err: unknown) => setError(getApiError(err, 'Could not save the account. Check your connection and try again.')),
+    }
+    if (account) updateMutation.mutate({ id: account.id, ...payload }, callbacks)
+    else createMutation.mutate(payload, callbacks)
   }
 
   return (
-    <Modal title="New account" onClose={onClose}>
+    <Modal title={account ? 'Edit account' : 'New account'} onClose={onClose}>
       {error && (
         <div role="alert" className="mb-4 flex items-center gap-2 rounded-lg border border-danger/30 bg-danger/5 p-3 text-sm text-danger">
           <AlertCircle className="h-4 w-4 shrink-0" />
@@ -110,12 +121,104 @@ function NewAccountModal({ onClose }: { onClose: () => void }) {
           <input id="account-desc" type="text" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="e.g. Salary account" className="input" />
         </div>
         <div className="flex justify-end gap-2 border-t border-border pt-4">
-          <button type="button" onClick={onClose} disabled={createMutation.isPending} className="btn-secondary">Cancel</button>
-          <button type="submit" disabled={createMutation.isPending} className="btn-primary">
-            {createMutation.isPending ? 'Creating…' : 'Create account'}
+          <button type="button" onClick={onClose} disabled={isPending} className="btn-secondary">Cancel</button>
+          <button type="submit" disabled={isPending} className="btn-primary">
+            {isPending ? 'Saving…' : account ? 'Save changes' : 'Create account'}
           </button>
         </div>
       </form>
+    </Modal>
+  )
+}
+
+// ── Remove confirmation ──────────────────────────────────────────────────────
+function RemoveAccountModal({ account, onClose }: { account: FinancialAccount; onClose: () => void }) {
+  const removeMutation = useRemoveAccount()
+
+  return (
+    <Modal title={`Remove ${account.name}?`} onClose={onClose} size="sm">
+      <p className="text-sm text-foreground">
+        Its balance of <strong className="tabular-nums">{formatMoney(account.current_balance)}</strong> will leave your total.
+        Past transactions stay, and the removal is recorded in History. You can't undo this here.
+      </p>
+      {removeMutation.isError && (
+        <p role="alert" className="mt-3 text-sm text-danger">
+          {getApiError(removeMutation.error, 'Could not remove the account. Check your connection and try again.')}
+        </p>
+      )}
+      <div className="mt-4 flex justify-end gap-2 border-t border-border pt-4">
+        <button type="button" onClick={onClose} disabled={removeMutation.isPending} className="btn-secondary">Cancel</button>
+        <button
+          type="button"
+          onClick={() => removeMutation.mutate(account.id, { onSuccess: onClose })}
+          disabled={removeMutation.isPending}
+          className="btn-primary bg-danger hover:bg-danger/90"
+        >
+          {removeMutation.isPending ? 'Removing…' : 'Remove account'}
+        </button>
+      </div>
+    </Modal>
+  )
+}
+
+// ── History ──────────────────────────────────────────────────────────────────
+const FIELD_LABELS: Record<string, string> = {
+  name: 'Name',
+  account_type: 'Type',
+  opening_balance: 'Opening balance',
+  description: 'Description',
+  status: 'Status',
+}
+
+function formatValue(field: string, value: string) {
+  if (field === 'opening_balance') return formatMoney(value)
+  if (field === 'account_type') return ACCOUNT_TYPE_CONFIG[value as AccountType]?.label ?? value
+  return value || '(empty)'
+}
+
+function changeLines({ action, changes }: AccountChange): string[] {
+  if (action === 'removed') return [`Balance at removal: ${formatMoney(changes.balance?.[0] ?? '0')}`]
+  return Object.entries(changes).map(
+    ([field, [from, to]]) => `${FIELD_LABELS[field] ?? field}: ${formatValue(field, from)} → ${formatValue(field, to ?? '')}`,
+  )
+}
+
+function HistoryModal({ onClose }: { onClose: () => void }) {
+  const { data: history = [], isLoading, isError, refetch } = useAccountHistory()
+
+  return (
+    <Modal title="Account history" description="Every edit and removal, newest first" onClose={onClose} size="lg">
+      {isLoading ? (
+        <div className="h-16 animate-pulse rounded-lg bg-muted" aria-label="Loading history" />
+      ) : isError ? (
+        <div role="alert" className="text-sm text-danger">
+          Could not load the history. Check your connection.{' '}
+          <button type="button" onClick={() => refetch()} className="font-semibold underline">Retry</button>
+        </div>
+      ) : history.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No edits or removals yet.</p>
+      ) : (
+        <ul className="divide-y divide-border">
+          {history.map((entry) => (
+            <li key={entry.id} className="py-3 first:pt-0">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                <p className="text-sm font-semibold text-foreground">
+                  {entry.account_name}{' '}
+                  <span className={entry.action === 'removed' ? 'font-medium text-danger' : 'font-medium text-muted-foreground'}>
+                    {entry.action}
+                  </span>
+                </p>
+                <time dateTime={entry.created_at} className="text-xs text-muted-foreground">
+                  {new Date(entry.created_at).toLocaleString('en-GB', { timeZone: 'Asia/Dhaka', dateStyle: 'medium', timeStyle: 'short' })}
+                </time>
+              </div>
+              {changeLines(entry).map((line) => (
+                <p key={line} className="mt-0.5 break-words text-xs text-foreground">{line}</p>
+              ))}
+            </li>
+          ))}
+        </ul>
+      )}
     </Modal>
   )
 }
@@ -124,9 +227,11 @@ function NewAccountModal({ onClose }: { onClose: () => void }) {
 interface AccountCardProps {
   account: FinancialAccount
   onTransfer: (accountId: string) => void
+  onEdit: (account: FinancialAccount) => void
+  onRemove: (account: FinancialAccount) => void
 }
 
-function AccountCard({ account, onTransfer }: AccountCardProps) {
+function AccountCard({ account, onTransfer, onEdit, onRemove }: AccountCardProps) {
   const config = ACCOUNT_TYPE_CONFIG[account.account_type] ?? ACCOUNT_TYPE_CONFIG.other
   const Icon = config.icon
 
@@ -173,7 +278,22 @@ function AccountCard({ account, onTransfer }: AccountCardProps) {
           <ArrowRightLeft className="h-3.5 w-3.5" />
           Transfer
         </button>
-
+        <button
+          type="button"
+          onClick={() => onEdit(account)}
+          aria-label={`Edit ${account.name}`}
+          className="ml-auto inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        >
+          <Pencil className="h-4 w-4" />
+        </button>
+        <button
+          type="button"
+          onClick={() => onRemove(account)}
+          aria-label={`Remove ${account.name}`}
+          className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition hover:bg-danger/10 hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger"
+        >
+          <Trash2 className="h-4 w-4" />
+        </button>
       </div>
     </div>
   )
@@ -182,6 +302,9 @@ function AccountCard({ account, onTransfer }: AccountCardProps) {
 // ── Main Accounts Page ────────────────────────────────────────────────────────
 export function AccountsPage() {
   const [isNewAccountOpen, setIsNewAccountOpen] = useState(false)
+  const [editing, setEditing] = useState<FinancialAccount | null>(null)
+  const [removing, setRemoving] = useState<FinancialAccount | null>(null)
+  const [isHistoryOpen, setIsHistoryOpen] = useState(false)
   const openQuickAdd = useQuickAdd((s) => s.open)
 
   const { data: accounts = [], isLoading, isError, refetch } = useAccounts()
@@ -201,14 +324,20 @@ export function AccountsPage() {
             Cash, bank and mobile wallets
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setIsNewAccountOpen(true)}
-          className="inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white transition hover:bg-primary/90"
-        >
-          <Plus className="h-4 w-4" />
-          <span>New account</span>
-        </button>
+        <div className="flex gap-2">
+          <button type="button" onClick={() => setIsHistoryOpen(true)} className="btn-secondary">
+            <History className="h-4 w-4" />
+            History
+          </button>
+          <button
+            type="button"
+            onClick={() => setIsNewAccountOpen(true)}
+            className="inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white transition hover:bg-primary/90"
+          >
+            <Plus className="h-4 w-4" />
+            <span>New account</span>
+          </button>
+        </div>
       </div>
 
       {/* Total Balance Summary Banner */}
@@ -303,13 +432,18 @@ export function AccountsPage() {
               key={account.id}
               account={account}
               onTransfer={handleOpenTransfer}
+              onEdit={setEditing}
+              onRemove={setRemoving}
             />
           ))}
         </div>
       )}
 
       {/* New Account Modal */}
-      {isNewAccountOpen && <NewAccountModal onClose={() => setIsNewAccountOpen(false)} />}
+      {isNewAccountOpen && <AccountFormModal onClose={() => setIsNewAccountOpen(false)} />}
+      {editing && <AccountFormModal account={editing} onClose={() => setEditing(null)} />}
+      {removing && <RemoveAccountModal account={removing} onClose={() => setRemoving(null)} />}
+      {isHistoryOpen && <HistoryModal onClose={() => setIsHistoryOpen(false)} />}
 
     </div>
   )

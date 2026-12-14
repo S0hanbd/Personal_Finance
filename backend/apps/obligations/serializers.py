@@ -72,6 +72,6 @@ class PayObligationSerializer(serializers.Serializer):
 
     def validate_account_id(self, value):
         user = self.context['request'].user
-        if not FinancialAccount.objects.filter(id=value, user=user).exists():
+        if not FinancialAccount.objects.filter(id=value, user=user).exclude(status='removed').exists():
             raise serializers.ValidationError("Invalid account selected.")
         return value

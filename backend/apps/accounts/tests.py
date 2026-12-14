@@ -47,12 +47,37 @@ class TestAccountRegressions:
         rows = {r['name']: r['current_balance'] for r in auth_client.get('/api/accounts/').data['results']}
         assert rows == {'Cash': '100.15', 'Bank': '30.00'}
 
-    def test_deleting_account_with_transactions_is_409(self, auth_client, user):
-        acc = FinancialAccount.objects.create(user=user, name='Cash', opening_balance=Decimal('100'))
-        auth_client.post('/api/transactions/', {'account': acc.id, 'transaction_type': 'expense',
-                                                'amount': '10.00', 'transaction_date': '2026-12-01'})
-        res = auth_client.delete(f'/api/accounts/{acc.id}/')
-        assert res.status_code == 409
-        assert 'Archive' in res.data['detail']
-        empty = FinancialAccount.objects.create(user=user, name='Empty')
-        assert auth_client.delete(f'/api/accounts/{empty.id}/').status_code == 204
+    def test_removing_account_keeps_ledger_and_logs_it(self, auth_client, user):
+        cash = FinancialAccount.objects.create(user=user, name='Cash', opening_balance=Decimal('100'))
+        bank = FinancialAccount.objects.create(user=user, name='Bank')
+        auth_client.post('/api/transactions/transfers/', {
+            'source_account': cash.id, 'destination_account': bank.id,
+            'amount': '30.00', 'transaction_date': '2026-12-01'})
+
+        assert auth_client.delete(f'/api/accounts/{cash.id}/').status_code == 204
+
+        rows = {r['name']: r['current_balance'] for r in auth_client.get('/api/accounts/').data['results']}
+        assert rows == {'Bank': '30.00'}
+        log = auth_client.get('/api/accounts/history/').data[0]
+        assert (log['action'], log['account_name'], log['changes']) == (
+            'removed', 'Cash', {'balance': ['70.00', None]})
+        res = auth_client.post('/api/transactions/', {
+            'account': cash.id, 'transaction_type': 'expense',
+            'amount': '1.00', 'transaction_date': '2026-12-01'})
+        assert res.status_code == 400
+        assert auth_client.post('/api/accounts/', {'name': 'Cash'}).status_code == 201
+
+    def test_edits_are_logged_once_and_private(self, auth_client, user, other_user):
+        acc = FinancialAccount.objects.create(user=user, name='Cash')
+        FinancialAccount.objects.create(user=user, name='Bank')
+        auth_client.patch(f'/api/accounts/{acc.id}/', {'name': 'Wallet', 'opening_balance': '5'})
+        auth_client.patch(f'/api/accounts/{acc.id}/', {'name': 'Wallet'})  # no change
+        assert auth_client.patch(f'/api/accounts/{acc.id}/', {'name': 'Bank'}).status_code == 400
+        assert auth_client.patch(f'/api/accounts/{acc.id}/', {'status': 'removed'}).status_code == 400
+
+        logs = auth_client.get('/api/accounts/history/').data
+        assert [(row['account_name'], row['changes']) for row in logs] == [
+            ('Cash', {'name': ['Cash', 'Wallet'], 'opening_balance': ['0.00', '5.00']})]
+        auth_client.force_authenticate(other_user)
+        assert auth_client.get('/api/accounts/history/').data == []
+        assert auth_client.delete(f'/api/accounts/{acc.id}/').status_code == 404

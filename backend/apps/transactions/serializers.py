@@ -21,7 +21,7 @@ class ExpenseCategorySerializer(serializers.ModelSerializer):
 
 
 class TransactionSerializer(serializers.ModelSerializer):
-    account = UserOwnedPrimaryKeyRelatedField(queryset=FinancialAccount.objects.all())
+    account = UserOwnedPrimaryKeyRelatedField(queryset=FinancialAccount.objects.exclude(status='removed'))
     category = UserOwnedPrimaryKeyRelatedField(
         queryset=ExpenseCategory.objects.all(), required=False, allow_null=True
     )
@@ -60,8 +60,8 @@ class TransactionSerializer(serializers.ModelSerializer):
 
 
 class AccountTransferSerializer(serializers.ModelSerializer):
-    source_account = UserOwnedPrimaryKeyRelatedField(queryset=FinancialAccount.objects.all())
-    destination_account = UserOwnedPrimaryKeyRelatedField(queryset=FinancialAccount.objects.all())
+    source_account = UserOwnedPrimaryKeyRelatedField(queryset=FinancialAccount.objects.exclude(status='removed'))
+    destination_account = UserOwnedPrimaryKeyRelatedField(queryset=FinancialAccount.objects.exclude(status='removed'))
     source_account_name = serializers.CharField(source='source_account.name', read_only=True)
     destination_account_name = serializers.CharField(source='destination_account.name', read_only=True)
 

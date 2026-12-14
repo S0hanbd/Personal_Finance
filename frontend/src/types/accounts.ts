@@ -12,3 +12,12 @@ export interface FinancialAccount {
   created_at: string
   updated_at: string
 }
+
+export interface AccountChange {
+  id: number
+  account_name: string
+  action: 'edited' | 'removed'
+  changes: Record<string, [string, string | null]>
+  created_at: string
+}
+

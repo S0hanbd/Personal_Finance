@@ -214,6 +214,9 @@ export function TransactionsPage() {
   const { data, isLoading, isError, refetch } = useTransactions(filters)
   const { data: accounts = [] } = useAccounts()
   const deleteMutation = useDeleteTransaction()
+  // A removed account can't take writes, so its transactions are not editable.
+  const canEdit = (tx: Transaction) =>
+    isEditable(tx.transaction_type) && accounts.some((a) => a.id === tx.account)
 
   const hasActiveFilters = Boolean(
     filters.account || filters.transaction_type || filters.start_date || filters.end_date || filters.search
@@ -356,7 +359,7 @@ export function TransactionsPage() {
                         {amountSign(tx.transaction_type)}{formatMoney(tx.amount)}
                       </span>
                       <div className="flex">
-                      {isEditable(tx.transaction_type) && (
+                      {canEdit(tx) && (
                         <button
                           type="button"
                           onClick={() => edit(tx)}
@@ -423,7 +426,7 @@ export function TransactionsPage() {
                           {amountSign(tx.transaction_type)}{formatMoney(tx.amount)}
                         </td>
                         <td className="px-4 py-3 text-center whitespace-nowrap">
-                          {isEditable(tx.transaction_type) && (
+                          {canEdit(tx) && (
                             <button
                               type="button"
                               onClick={() => edit(tx)}
