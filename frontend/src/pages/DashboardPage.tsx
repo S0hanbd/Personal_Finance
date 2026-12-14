@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, Wallet } from 'lucide-react'
+import { ArrowRight, Banknote, Wallet, type LucideIcon } from 'lucide-react'
 import Decimal from 'decimal.js'
 import { ErrorState } from '@/components/shared/ErrorState'
 import { MonthlyIncomeExpenseChart } from '@/components/analytics/MonthlyIncomeExpenseChart'
@@ -24,6 +24,23 @@ function Stat({ label, value, hint, isLoading }: { label: string; value: string;
         ? <div className="h-6 w-24 animate-pulse rounded bg-muted sm:mt-2" aria-hidden="true" />
         : <p className="text-lg font-semibold tabular-nums text-foreground sm:mt-1 sm:text-xl">{value}</p>}
       <p className="mt-1 hidden text-xs text-muted-foreground sm:block">{hint}</p>
+    </div>
+  )
+}
+
+function Balance({ icon: Icon, label, amount, children }: { icon: LucideIcon; label: string; amount: Decimal; children: ReactNode }) {
+  return (
+    <div className="flex items-start gap-4 p-6">
+      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+        <Icon className="h-5 w-5" aria-hidden="true" />
+      </div>
+      <div className="min-w-0">
+        <p className="text-sm font-medium text-muted-foreground">{label}</p>
+        <p className={cn('mt-1 break-words text-3xl font-bold tabular-nums tracking-tight sm:text-4xl', amount.isNegative() ? 'text-danger' : 'text-foreground')}>
+          {formatMoney(amount)}
+        </p>
+        <div className="mt-1 text-sm text-muted-foreground">{children}</div>
+      </div>
     </div>
   )
 }
@@ -81,35 +98,32 @@ export function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      {/* Primary figure */}
-      <section className="card p-6" aria-live="polite">
+      {/* Primary figures */}
+      <section aria-live="polite">
         <h1 className="sr-only">Home</h1>
         {accountsQuery.isError ? (
-          <ErrorState message="Could not load your accounts." onRetry={() => accountsQuery.refetch()} />
+          <div className="card">
+            <ErrorState message="Could not load your accounts." onRetry={() => accountsQuery.refetch()} />
+          </div>
         ) : accountsQuery.isLoading ? (
-          <div className="h-14 w-48 animate-pulse rounded bg-muted" aria-hidden="true" />
+          <div className="card h-36 animate-pulse bg-muted" aria-hidden="true" />
         ) : (
-          <div className="flex flex-wrap gap-x-12 gap-y-3">
-            <div>
-              <p className="text-sm text-muted-foreground">Total balance</p>
-              <p className={cn('mt-1 text-4xl font-bold tabular-nums tracking-tight', totalBalance.isNegative() ? 'text-danger' : 'text-foreground')}>
-                {formatMoney(totalBalance)}
-              </p>
-            </div>
+          <div className={cn('card grid divide-y divide-border', cashAccounts.length > 0 && 'sm:grid-cols-2 sm:divide-x sm:divide-y-0')}>
+            <Balance icon={Wallet} label="Total balance" amount={totalBalance}>
+              <Link to="/accounts" className="inline-flex min-h-6 items-center gap-1 hover:text-foreground hover:underline">
+                Across {activeAccounts.length} active account{activeAccounts.length === 1 ? '' : 's'}
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
+            </Balance>
             {cashAccounts.length > 0 && (
-              <div>
-                <p className="text-sm text-muted-foreground">Cash balance</p>
-                <p className={cn('mt-1 text-4xl font-bold tabular-nums tracking-tight', cashBalance.isNegative() ? 'text-danger' : 'text-foreground')}>
-                  {formatMoney(cashBalance)}
-                </p>
-              </div>
+              <Balance icon={Banknote} label="Cash balance" amount={cashBalance}>
+                <span className="inline-flex min-h-6 items-center">
+                  {cashAccounts.length === 1 ? cashAccounts[0].name : `${cashAccounts.length} cash accounts`}
+                </span>
+              </Balance>
             )}
           </div>
         )}
-        <Link to="/accounts" className="mt-2 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground hover:underline">
-          Across {activeAccounts.length} active account{activeAccounts.length === 1 ? '' : 's'}
-          <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-        </Link>
       </section>
 
       {/* Three small stats */}
