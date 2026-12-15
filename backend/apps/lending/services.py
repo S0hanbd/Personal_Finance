@@ -48,15 +48,14 @@ def lend_money(
     user,
     person_name: str,
     amount: Decimal,
-    account: FinancialAccount | None,
+    account: FinancialAccount,
     due_date=None,
     notes: str = "",
     phone: str = "",
     email: str = "",
     transaction_date=None,
 ) -> LoanRecord:
-    """Lend money to a person. Creates a 'lending' transaction that deducts the account,
-    unless account is None: a loan from before tracking started moves no money now."""
+    """Lend money to a person. Creates a 'lending' transaction that deducts the account."""
     if amount <= Decimal('0.00'):
         raise ValidationError({'amount': 'Amount must be greater than zero.'})
 
@@ -72,15 +71,14 @@ def lend_money(
         notes=notes,
     )
 
-    if account is not None:
-        create_transaction(
-            user=user,
-            account=account,
-            transaction_type='lending',
-            amount=amount,
-            transaction_date=transaction_date or timezone.localdate(),
-            description=f"Lent to {person.name}: {notes}",
-        )
+    create_transaction(
+        user=user,
+        account=account,
+        transaction_type='lending',
+        amount=amount,
+        transaction_date=transaction_date or timezone.localdate(),
+        description=f"Lent to {person.name}: {notes}",
+    )
 
     return loan
 
@@ -91,15 +89,14 @@ def borrow_money(
     user,
     person_name: str,
     amount: Decimal,
-    account: FinancialAccount | None,
+    account: FinancialAccount,
     due_date=None,
     notes: str = "",
     phone: str = "",
     email: str = "",
     transaction_date=None,
 ) -> LoanRecord:
-    """Borrow money from a person. Creates a 'borrowing' transaction that adds to the account,
-    unless account is None: a loan from before tracking started moves no money now."""
+    """Borrow money from a person. Creates a 'borrowing' transaction that adds to the account."""
     if amount <= Decimal('0.00'):
         raise ValidationError({'amount': 'Amount must be greater than zero.'})
 
@@ -115,16 +112,29 @@ def borrow_money(
         notes=notes,
     )
 
-    if account is not None:
-        create_transaction(
-            user=user,
-            account=account,
-            transaction_type='borrowing',
-            amount=amount,
-            transaction_date=transaction_date or timezone.localdate(),
-            description=f"Borrowed from {person.name}: {notes}",
-        )
+    create_transaction(
+        user=user,
+        account=account,
+        transaction_type='borrowing',
+        amount=amount,
+        transaction_date=transaction_date or timezone.localdate(),
+        description=f"Borrowed from {person.name}: {notes}",
+    )
 
+    return loan
+
+
+@db_transaction.atomic
+def save_earlier_loan(*, user, loan: LoanRecord | None = None, person_name: str, loan_type: str,
+                      amount: Decimal, due_date=None, notes: str = "") -> LoanRecord:
+    """Create or edit a loan from before tracking started. Never creates a transaction."""
+    loan = loan or LoanRecord(user=user, before_tracking=True)
+    loan.person = _get_or_create_person(user, person_name)
+    loan.loan_type = loan_type
+    loan.initial_amount = loan.remaining_amount = amount
+    loan.due_date = due_date
+    loan.notes = notes
+    loan.save()
     return loan
 
 

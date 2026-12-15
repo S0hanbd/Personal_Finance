@@ -11,6 +11,7 @@ from apps.accounts.models import FinancialAccount
 from apps.accounts.services import with_balances
 from apps.bills.models import RecurringExpense
 from apps.budgets.models import BudgetCategory, MonthlyBudget
+from apps.lending.models import LoanRecord
 from apps.lending.services import lend_money, record_settlement
 from apps.obligations.models import FinancialObligation
 from apps.projects.models import Project, ProjectItem
@@ -213,3 +214,13 @@ class TestImport:
     def test_import_needs_login(self, api_client):
         assert api_client.post('/api/data/import/', {'file': upload(b'{}')}, format='multipart').status_code == 401
         assert api_client.get('/api/data/export/').status_code == 401
+
+
+@pytest.mark.django_db
+def test_loan_from_before_tracking_stays_editable_after_import(auth_client, user):
+    auth_client.post('/api/lending/loans/', {'person_name': 'Rahim', 'loan_type': 'lent', 'amount': '90.00'}, format='json')
+    response = auth_client.get('/api/data/export/?fmt=json')
+    content = b''.join(response.streaming_content) if response.streaming else response.content
+    LoanRecord.objects.all().delete()
+    assert do_import(auth_client, content, dry_run=False).status_code == 200
+    assert LoanRecord.objects.get().before_tracking is True

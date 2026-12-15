@@ -1,18 +1,19 @@
 from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import action
-from rest_framework.exceptions import MethodNotAllowed
+from rest_framework.exceptions import MethodNotAllowed, ValidationError
 from rest_framework.response import Response
 from django.utils import timezone
 from .models import Person, LoanRecord, LoanSettlement
 from .serializers import (
     PersonSerializer,
+    EarlierLoanSerializer,
     LoanRecordSerializer,
     LoanSettlementSerializer,
     LendMoneySerializer,
     BorrowMoneySerializer,
     SettleLoanSerializer,
 )
-from .services import lend_money, borrow_money, record_settlement, with_loan_totals, loan_totals
+from .services import lend_money, borrow_money, record_settlement, save_earlier_loan, with_loan_totals, loan_totals
 from apps.accounts.models import FinancialAccount
 
 
@@ -38,8 +39,9 @@ class PersonViewSet(viewsets.ModelViewSet):
 
 
 class LoanRecordViewSet(viewsets.ModelViewSet):
-    # Loans change only through lend/borrow/settle so balances stay in sync.
-    http_method_names = ['get', 'post', 'head', 'options']
+    # Loans that moved money change only through lend/borrow/settle so balances stay in sync.
+    # Create, update and delete are for loans from before tracking started.
+    http_method_names = ['get', 'post', 'put', 'delete', 'head', 'options']
     serializer_class = LoanRecordSerializer
     permission_classes = [permissions.IsAuthenticated]
 
@@ -47,17 +49,37 @@ class LoanRecordViewSet(viewsets.ModelViewSet):
         return LoanRecord.objects.filter(user=self.request.user).select_related('person')
 
     def create(self, request, *args, **kwargs):
-        raise MethodNotAllowed('POST', detail='Use the lend or borrow endpoints to create a loan.')
+        return self._save_earlier(request, None, status.HTTP_201_CREATED)
+
+    def update(self, request, *args, **kwargs):
+        return self._save_earlier(request, self._editable_loan(), status.HTTP_200_OK)
+
+    def destroy(self, request, *args, **kwargs):
+        self._editable_loan().delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    def _editable_loan(self):
+        loan = self.get_object()
+        if not loan.before_tracking:
+            raise MethodNotAllowed(self.request.method, detail='This loan has a transaction, so it cannot be changed here.')
+        if loan.settlements.exists():
+            raise ValidationError({'detail': 'Part of this loan is already repaid, so it cannot be changed.'})
+        return loan
+
+    def _save_earlier(self, request, loan, status_code):
+        serializer = EarlierLoanSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        loan = save_earlier_loan(user=request.user, loan=loan, **serializer.validated_data)
+        return Response(LoanRecordSerializer(loan).data, status=status_code)
 
     @action(detail=False, methods=['post'], url_path='lend')
     def lend(self, request):
         serializer = LendMoneySerializer(data=request.data, context={'request': request})
         serializer.is_valid(raise_exception=True)
-        # None when the loan already happened before tracking started
-        account = FinancialAccount.objects.filter(
+        account = FinancialAccount.objects.get(
             id=serializer.validated_data['account_id'],
             user=request.user,
-        ).first()
+        )
         try:
             loan = lend_money(
                 user=request.user,
@@ -81,11 +103,10 @@ class LoanRecordViewSet(viewsets.ModelViewSet):
     def borrow(self, request):
         serializer = BorrowMoneySerializer(data=request.data, context={'request': request})
         serializer.is_valid(raise_exception=True)
-        # None when the loan already happened before tracking started
-        account = FinancialAccount.objects.filter(
+        account = FinancialAccount.objects.get(
             id=serializer.validated_data['account_id'],
             user=request.user,
-        ).first()
+        )
         try:
             loan = borrow_money(
                 user=request.user,

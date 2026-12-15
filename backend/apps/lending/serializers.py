@@ -1,4 +1,5 @@
 
+from decimal import Decimal
 from rest_framework import serializers
 from apps.accounts.models import FinancialAccount
 from .models import Person, LoanRecord, LoanSettlement
@@ -47,9 +48,18 @@ class LoanRecordSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'person', 'person_name', 'loan_type',
             'initial_amount', 'remaining_amount', 'due_date',
-            'status', 'notes', 'created_at', 'updated_at',
+            'status', 'before_tracking', 'notes', 'created_at', 'updated_at',
         ]
         read_only_fields = ['id', 'created_at', 'updated_at']
+
+
+class EarlierLoanSerializer(serializers.Serializer):
+    """A loan from before tracking started. No account: it moves no money."""
+    person_name = serializers.CharField(max_length=100)
+    loan_type = serializers.ChoiceField(choices=LoanRecord.LOAN_TYPE_CHOICES)
+    amount = serializers.DecimalField(max_digits=15, decimal_places=2, min_value=Decimal('0.01'))
+    due_date = serializers.DateField(required=False, allow_null=True, default=None)
+    notes = serializers.CharField(required=False, allow_blank=True, max_length=500, default='')
 
 
 class LoanSettlementSerializer(serializers.ModelSerializer):
@@ -71,9 +81,7 @@ class LoanSettlementSerializer(serializers.ModelSerializer):
 class LendMoneySerializer(serializers.Serializer):
     person_name = serializers.CharField(max_length=100)
     amount = serializers.DecimalField(max_digits=15, decimal_places=2)
-    account_id = serializers.IntegerField(required=False, allow_null=True)
-    # The money moved before tracking started: record the loan without a transaction.
-    already_happened = serializers.BooleanField(default=False)
+    account_id = serializers.IntegerField()
     due_date = serializers.DateField(required=False, allow_null=True)
     transaction_date = serializers.DateField(required=False, allow_null=True)
     notes = serializers.CharField(required=False, allow_blank=True, max_length=500)
@@ -87,20 +95,31 @@ class LendMoneySerializer(serializers.Serializer):
 
     def validate_account_id(self, value):
         user = self.context['request'].user
-        if value is not None and not FinancialAccount.objects.filter(id=value, user=user).exclude(status='removed').exists():
+        if not FinancialAccount.objects.filter(id=value, user=user).exclude(status='removed').exists():
             raise serializers.ValidationError("Invalid account selected.")
         return value
 
-    def validate(self, attrs):
-        if attrs['already_happened']:
-            attrs['account_id'] = None
-        elif attrs.get('account_id') is None:
-            raise serializers.ValidationError({'account_id': 'Select an account.'})
-        return attrs
 
+class BorrowMoneySerializer(serializers.Serializer):
+    person_name = serializers.CharField(max_length=100)
+    amount = serializers.DecimalField(max_digits=15, decimal_places=2)
+    account_id = serializers.IntegerField()
+    due_date = serializers.DateField(required=False, allow_null=True)
+    transaction_date = serializers.DateField(required=False, allow_null=True)
+    notes = serializers.CharField(required=False, allow_blank=True, max_length=500)
+    phone = serializers.CharField(required=False, allow_blank=True, max_length=20)
+    email = serializers.EmailField(required=False, allow_blank=True)
 
-class BorrowMoneySerializer(LendMoneySerializer):
-    pass
+    def validate_amount(self, value):
+        if value <= 0:
+            raise serializers.ValidationError("Amount must be greater than zero.")
+        return value
+
+    def validate_account_id(self, value):
+        user = self.context['request'].user
+        if not FinancialAccount.objects.filter(id=value, user=user).exclude(status='removed').exists():
+            raise serializers.ValidationError("Invalid account selected.")
+        return value
 
 
 class SettleLoanSerializer(serializers.Serializer):

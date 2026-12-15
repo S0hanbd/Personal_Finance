@@ -406,5 +406,5 @@ pnpm.cmd run dev --host 127.0.0.1 --port 5173
 * One "Search or add a category" box filters the category buttons (prefix matches first); Enter picks the first match or adds a new category.
 
 ## 12. Earlier loans + desktop refresh (2026-12-16)
-* Lend/Borrow forms: "This was before I started tracking" saves the loan with no transaction (`already_happened: true`, no `account_id`). Settling it later is a normal transaction. The loan's original date is not stored.
+* People page section "Loans from before I started tracking" (`components/lending/EarlierLoans.tsx`): add, edit, delete loans with no transaction. `LoanRecord.before_tracking` marks them; API `POST /api/lending/loans/`, `PUT/DELETE /api/lending/loans/{id}/` work only for them and only until a repayment is recorded. Settling is a normal transaction. Exported/imported. Migration `lending.0003`.
 * Desktop settings look UI files up per request (`WHITENOISE_AUTOREFRESH`), so `build:desktop` no longer blanks an open window. Backend changes still need the app reopened.

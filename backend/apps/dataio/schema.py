@@ -21,7 +21,8 @@ COLUMNS = {
     'transfers': ['source_account', 'destination_account', 'amount', 'transaction_date', 'description'],
     'people': ['name', 'phone', 'email', 'notes'],
     # `ref` only links loan_settlements to loans inside one file.
-    'loans': ['ref', 'person', 'loan_type', 'initial_amount', 'remaining_amount', 'due_date', 'status', 'notes'],
+    'loans': ['ref', 'person', 'loan_type', 'initial_amount', 'remaining_amount', 'due_date', 'status', 'notes',
+              'before_tracking'],
     'loan_settlements': ['loan_ref', 'account', 'amount', 'settlement_date', 'notes'],
     'budgets': ['year', 'month', 'total_amount', 'notes'],
     'budget_allocations': ['year', 'month', 'category', 'allocated_amount'],

@@ -57,6 +57,8 @@ class LoanRecord(TimeStampedModel):
     status = models.CharField(
         max_length=10, choices=STATUS_CHOICES, default='active'
     )
+    # Made before the user started tracking: no transaction paid it out, so it can be edited and deleted.
+    before_tracking = models.BooleanField(default=False)
     notes = models.TextField(blank=True)
 
     class Meta:

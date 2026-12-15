@@ -24,6 +24,7 @@ import {
   type SettleLoanPayload,
 } from '@/hooks/useLendingQueries'
 import { useActiveAccounts } from '@/hooks/useFinanceQueries'
+import { EarlierLoans } from '@/components/lending/EarlierLoans'
 import { SummaryCard } from '@/components/shared/SummaryCard'
 import { ErrorState } from '@/components/shared/ErrorState'
 import { getApiError } from '@/lib/api'
@@ -107,6 +108,8 @@ function PeoplePageContent(props: ContentProps) {
     settleLoan, setSettleLoan, lendMutation, borrowMutation, settleMutation,
   } = props
 
+  const activeLoans = loans.filter((l) => l.status === 'active')
+  const trackedLoans = activeLoans.filter((l) => !l.before_tracking)
   const netPositive = summary ? parseMoney(summary.net_position).gte(0) : true
 
   return (
@@ -240,8 +243,10 @@ function PeoplePageContent(props: ContentProps) {
               )}
       </div>
 
+      {!loadError && <EarlierLoans loans={activeLoans.filter((l) => l.before_tracking)} onSettle={setSettleLoan} />}
+
       {/* Active Loans */}
-      {loans.length > 0 && (
+      {trackedLoans.length > 0 && (
         <div className="rounded-xl border border-border bg-white">
           <div className="p-4 border-b border-border">
             <h2 className="text-base font-semibold text-foreground">Active loans</h2>
@@ -259,7 +264,7 @@ function PeoplePageContent(props: ContentProps) {
                 </tr>
               </thead>
               <tbody>
-                {loans.filter((l) => l.status === 'active').map((loan) => (
+                {trackedLoans.map((loan) => (
                   <tr key={loan.id} className="border-b border-border/50 hover:bg-muted/30 transition">
                     <td className="p-3 font-medium text-foreground">{loan.person_name}</td>
                     <td className="p-3">
@@ -309,7 +314,7 @@ function PeoplePageContent(props: ContentProps) {
           onSubmit={(data) => {
             lendMutation.mutate(data, {
               onSuccess: () => {
-                toast.success(data.already_happened ? 'Earlier loan saved' : 'Money lent successfully')
+                toast.success('Money lent successfully')
                 setShowLendModal(false)
               },
             })
@@ -326,7 +331,7 @@ function PeoplePageContent(props: ContentProps) {
           onSubmit={(data) => {
             borrowMutation.mutate(data, {
               onSuccess: () => {
-                toast.success(data.already_happened ? 'Earlier loan saved' : 'Money borrowed successfully')
+                toast.success('Money borrowed successfully')
                 setShowBorrowModal(false)
               },
             })
@@ -378,7 +383,6 @@ function LendBorrowModal({
   // Accounts may load after mount: derive instead of capturing '' in state
   const [selectedAccountId, setAccountId] = useState('')
   const accountId = selectedAccountId || (accounts[0] ? String(accounts[0].id) : '')
-  const [alreadyHappened, setAlreadyHappened] = useState(false)
   const [dueDate, setDueDate] = useState('')
   const [notes, setNotes] = useState('')
   const [phone, setPhone] = useState('')
@@ -397,7 +401,7 @@ function LendBorrowModal({
       setSubmitError('Please enter a person name.')
       return
     }
-    if (!alreadyHappened && !accountId) {
+    if (!accountId) {
       setSubmitError('Please select an account.')
       return
     }
@@ -411,8 +415,7 @@ function LendBorrowModal({
     onSubmit({
       person_name: personName.trim(),
       amount: amountDecimal.toFixed(2),
-      account_id: alreadyHappened ? null : Number(accountId),
-      already_happened: alreadyHappened,
+      account_id: Number(accountId),
       due_date: dueDate || null,
       notes: notes.trim(),
       phone,
@@ -476,21 +479,7 @@ function LendBorrowModal({
 
         <MoneyInput id="loan-amount" label="Amount" calc={amountInput} required />
 
-        <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border border-border px-3 py-2 text-sm font-medium text-foreground hover:bg-muted">
-          <input
-            type="checkbox"
-            checked={alreadyHappened}
-            onChange={(e) => setAlreadyHappened(e.target.checked)}
-            className="h-5 w-5 shrink-0 accent-primary"
-          />
-          This was before I started tracking
-        </label>
-
-        {alreadyHappened ? (
-          <p className="text-sm text-muted-foreground" role="status">Your account balances won’t change.</p>
-        ) : (
-          <AccountSelect id="loan-account" label={isLend ? 'Deduct from' : 'Receive into'} value={accountId} onChange={setAccountId} activeOnly emptyLabel="Select account" required />
-        )}
+        <AccountSelect id="loan-account" label={isLend ? 'Deduct from' : 'Receive into'} value={accountId} onChange={setAccountId} activeOnly emptyLabel="Select account" required />
 
         <div>
           <label className="block text-sm font-medium text-foreground mb-1">Due date</label>
@@ -533,7 +522,7 @@ function LendBorrowModal({
                   : 'bg-warning hover:bg-warning/90'
             )}
           >
-            {isPending ? 'Saving...' : alreadyHappened ? 'Save loan' : submitLabel}
+            {isPending ? 'Saving...' : submitLabel}
           </button>
         </div>
       </form>

@@ -5,6 +5,7 @@ import type {
   Person,
   LoanRecord,
   LoanSettlement,
+  LoanType,
   LendingSummary,
   PaginatedResponse,
 } from '@/types'
@@ -52,10 +53,7 @@ export function useSettlements() {
 export interface LendMoneyPayload {
   person_name: string
   amount: string
-  /** null only with already_happened */
-  account_id: number | null
-  /** The loan is from before tracking started: no transaction is created. */
-  already_happened: boolean
+  account_id: number
   due_date?: string | null
   notes?: string
   phone?: string
@@ -76,10 +74,7 @@ export function useLendMoney() {
 export interface BorrowMoneyPayload {
   person_name: string
   amount: string
-  /** null only with already_happened */
-  account_id: number | null
-  /** The loan is from before tracking started: no transaction is created. */
-  already_happened: boolean
+  account_id: number
   due_date?: string | null
   notes?: string
   phone?: string
@@ -94,6 +89,38 @@ export function useBorrowMoney() {
       return res.data
     },
     onSuccess: () => invalidateMoney(queryClient),
+  })
+}
+
+export interface EarlierLoanPayload {
+  /** Set when editing an existing loan. */
+  id?: number
+  person_name: string
+  loan_type: LoanType
+  amount: string
+  due_date: string | null
+  notes: string
+}
+
+/** Create or edit a loan from before tracking started; balances are not affected. */
+export function useSaveEarlierLoan() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, ...payload }: EarlierLoanPayload): Promise<LoanRecord> => {
+      const res = id
+        ? await api.put(`/lending/loans/${id}/`, payload)
+        : await api.post('/lending/loans/', payload)
+      return res.data
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['lending'] }),
+  })
+}
+
+export function useDeleteEarlierLoan() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: number) => { await api.delete(`/lending/loans/${id}/`) },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['lending'] }),
   })
 }
 

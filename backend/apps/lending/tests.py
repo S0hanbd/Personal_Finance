@@ -3,7 +3,7 @@ from decimal import Decimal
 from apps.accounts.services import account_balance
 import pytest
 from apps.accounts.models import FinancialAccount
-from apps.lending.models import Person, LoanSettlement
+from apps.lending.models import LoanRecord, Person, LoanSettlement
 from apps.transactions.models import Transaction
 from apps.lending.services import lend_money, borrow_money, record_settlement, with_loan_totals
 
@@ -299,24 +299,48 @@ class TestLendingRegressions:
         assert client.patch(f'/api/lending/loans/{loan.id}/', {'status': 'settled'}).status_code == 405
         assert client.delete(f'/api/lending/loans/{loan.id}/').status_code == 405
 
-    @pytest.mark.parametrize('verb, total', [('lend', 'total_lent'), ('borrow', 'total_borrowed')])
-    def test_loan_from_before_tracking_moves_no_money(self, lending_setup, verb, total):
+
+@pytest.mark.django_db
+class TestEarlierLoans:
+    """Loans from before tracking started: no transaction, freely editable until repaid."""
+    URL = '/api/lending/loans/'
+
+    def _add(self, client, **data):
+        return client.post(self.URL, {'person_name': 'Rahim', 'loan_type': 'lent', 'amount': '500.00', **data}, format='json')
+
+    def test_add_edit_delete_move_no_money(self, lending_setup):
         client, account = lending_setup['client'], lending_setup['account']
-        res = client.post(f'/api/lending/loans/{verb}/', {
-            'person_name': 'Rahim', 'amount': '500.00', 'already_happened': True}, format='json')
-        assert res.status_code == 201
+        res = self._add(client)
+        assert res.status_code == 201 and res.data['before_tracking'] is True
+        assert client.get('/api/lending/people/summary/').data['total_lent'] == '500.00'
+
+        edited = client.put(f"{self.URL}{res.data['id']}/", {
+            'person_name': 'Karim', 'loan_type': 'borrowed', 'amount': '750.50'}, format='json')
+        assert edited.status_code == 200
+        assert edited.data['person_name'] == 'Karim'
+        assert client.get('/api/lending/people/summary/').data['net_position'] == '-750.50'
+
+        assert client.delete(f"{self.URL}{res.data['id']}/").status_code == 204
+        assert client.get(self.URL).data['count'] == 0
         assert Transaction.objects.count() == 0
         assert account_balance(account) == Decimal('50000.00')
-        assert client.get('/api/lending/people/summary/').data[total] == '500.00'
 
-        # Settling it later is real money, so that does move the balance.
-        settled = client.post(f"/api/lending/loans/{res.data['id']}/settle/", {
-            'amount': '500.00', 'account_id': account.id}, format='json')
-        assert settled.status_code == 201
-        assert account_balance(account) == Decimal('50500.00' if verb == 'lend' else '49500.00')
+    def test_locked_after_a_repayment(self, lending_setup):
+        client, account = lending_setup['client'], lending_setup['account']
+        url = f"{self.URL}{self._add(client).data['id']}/"
+        assert client.post(f'{url}settle/', {'amount': '100.00', 'account_id': account.id}, format='json').status_code == 201
+        assert account_balance(account) == Decimal('50100.00')
+        assert client.delete(url).status_code == 400
+        assert client.put(url, {'person_name': 'Rahim', 'loan_type': 'lent', 'amount': '1.00'}, format='json').status_code == 400
 
-    def test_account_is_still_required_for_a_new_loan(self, lending_setup):
-        res = lending_setup['client'].post('/api/lending/loans/lend/', {
-            'person_name': 'Rahim', 'amount': '500.00'}, format='json')
-        assert res.status_code == 400
-        assert 'account_id' in res.data
+    def test_loans_with_a_transaction_stay_locked(self, lending_setup):
+        loan = lend_money(user=lending_setup['user'], person_name='Rahim', amount=Decimal('10.00'), account=lending_setup['account'])
+        assert lending_setup['client'].delete(f'{self.URL}{loan.id}/').status_code == 405
+
+    def test_bad_amount_and_other_users_loans(self, lending_setup, other_user):
+        client = lending_setup['client']
+        assert self._add(client, amount='0').status_code == 400
+        loan = LoanRecord.objects.create(
+            user=other_user, person=Person.objects.create(user=other_user, name='X'), loan_type='lent',
+            initial_amount=5, remaining_amount=5, before_tracking=True)
+        assert client.delete(f'{self.URL}{loan.id}/').status_code == 404

@@ -307,6 +307,7 @@ class Importer:
             user=self.user, person=self._person(person_name), loan_type=loan_type, initial_amount=initial,
             remaining_amount=remaining, due_date=due, notes=notes,
             status='settled' if remaining == 0 else 'active',
+            before_tracking=_choice(row, 'before_tracking', ('yes', 'no'), default='no') == 'yes',
         )
         if ref:
             self.loan_refs[ref] = loan

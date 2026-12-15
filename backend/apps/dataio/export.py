@@ -98,7 +98,8 @@ def export_tables(user, account=None) -> dict:
         'loans': [
             {'ref': str(loan.id), 'person': loan.person.name, 'loan_type': loan.loan_type,
              'initial_amount': _money(loan.initial_amount), 'remaining_amount': _money(loan.remaining_amount),
-             'due_date': _date(loan.due_date), 'status': loan.status, 'notes': loan.notes}
+             'due_date': _date(loan.due_date), 'status': loan.status, 'notes': loan.notes,
+             'before_tracking': 'yes' if loan.before_tracking else 'no'}
             for loan in loans
         ],
         'loan_settlements': [

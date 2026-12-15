@@ -22,6 +22,8 @@ export interface LoanRecord {
   remaining_amount: string
   due_date: string | null
   status: LoanStatus
+  /** From before tracking started: no transaction behind it, so it can be edited and deleted. */
+  before_tracking: boolean
   notes: string
   created_at: string
   updated_at: string
