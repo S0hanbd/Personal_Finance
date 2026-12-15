@@ -397,3 +397,4 @@ pnpm.cmd run dev --host 127.0.0.1 --port 5173
 * Backend: `POST /api/accounts/{id}/reconcile/` `{counted, items[{category, amount, note}]}`, atomic. Creates one expense per item dated today, and the leftover as an "Unaccounted" category expense. Rejects counted > recorded and items > gap. Tests in `apps/accounts/tests.py::TestReconcile`.
 * Not done: counting several accounts at once; draft is browser-local (not synced). Run `pnpm.cmd build:desktop` for the desktop app.
 * UI pass (2026-12-16): the page shows no instructions; they live in the "?" dialog (`HELP` in `CountPage.tsx`). First account preselected, amounts accept sums, Discard has Undo. Checked at 320/375/768/1280px.
+* Each count item has an optional comment, saved as the transaction description.

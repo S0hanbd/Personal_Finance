@@ -163,7 +163,7 @@ export function useAccountHistory() {
 
 export interface ReconcilePayload {
   counted: string
-  items: { category: number; amount: string }[]
+  items: { category: number; amount: string; note: string }[]
 }
 
 export function useReconcileAccount(accountId: number | null) {

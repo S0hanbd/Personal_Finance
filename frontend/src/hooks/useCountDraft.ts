@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 
-export interface CountItem { id: string; category: number; amount: string }
+export interface CountItem { id: string; category: number; amount: string; note?: string }
 export interface CountDraft { counted: string; items: CountItem[] }
 
 const EMPTY: CountDraft = { counted: '', items: [] }

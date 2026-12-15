@@ -93,8 +93,9 @@ class TestReconcile:
     def test_items_plus_unaccounted_close_the_gap(self, auth_client, user):
         acc, cat = self._setup(user)
         res = auth_client.post(f'/api/accounts/{acc.id}/reconcile/', {
-            'counted': '700.00', 'items': [{'category': cat.id, 'amount': '120.00'}]}, format='json')
+            'counted': '700.00', 'items': [{'category': cat.id, 'amount': '120.00', 'note': 'To office'}]}, format='json')
         assert res.status_code == 200
+        assert cat.transaction_set.get().description == 'To office'
         assert res.data['unaccounted'] == '180.00'
         assert account_balance(acc) == Decimal('700.00')
 

@@ -8,7 +8,7 @@ import {
   useReconcileAccount,
 } from '@/hooks/useFinanceQueries'
 import { evaluateExpression } from '@/hooks/useCalculatorInput'
-import { useCountDraft } from '@/hooks/useCountDraft'
+import { useCountDraft, type CountItem } from '@/hooks/useCountDraft'
 import { Modal } from '@/components/ui/Modal'
 import { formatMoney, parseMoney, subtractMoney, sumMoney } from '@/lib/money'
 import { getApiError } from '@/lib/api'
@@ -20,7 +20,7 @@ const UNACCOUNTED = 'Unaccounted'
 
 const HELP = [
   ['What is this for?', 'Finding out where your money went when you forgot to write it down.'],
-  ['How do I use it?', 'Pick an account and enter the money you have now. Then tap what you spent on and enter each amount. Sums like 200+150 work too.'],
+  ['How do I use it?', 'Pick an account and enter the money you have now. Then tap what you spent on and enter each amount, with a comment if you like. Sums like 200+150 work too.'],
   ['What if I can’t remember everything?', 'That’s fine. Whatever is left is recorded as “Unaccounted”.'],
   ['When is it saved?', 'Only when you press Record. Each item then becomes a normal expense dated today, which you can edit in Transactions.'],
   ['Can I close the app halfway?', 'Yes. Your draft stays on this device, separately for each account.'],
@@ -97,6 +97,9 @@ function CountPanel({ account }: { account: FinancialAccount }) {
   const canRecord = gap?.gt(0) && !problem && !incomplete && !reconcile.isPending
   const figure = gap?.lt(0) ? gap : left
 
+  const editItem = (id: string, change: Partial<CountItem>) =>
+    setDraft((d) => ({ ...d, items: d.items.map((i) => (i.id === id ? { ...i, ...change } : i)) }))
+
   const addItem = (category: number) =>
     setDraft((d) => ({ ...d, items: [...d.items, { id: crypto.randomUUID(), category, amount: '' }] }))
 
@@ -123,7 +126,7 @@ function CountPanel({ account }: { account: FinancialAccount }) {
     try {
       const res = await reconcile.mutateAsync({
         counted,
-        items: draft.items.map((i) => ({ category: i.category, amount: toAmount(i.amount) ?? '' })),
+        items: draft.items.map((i) => ({ category: i.category, amount: toAmount(i.amount) ?? '', note: i.note?.trim() ?? '' })),
       })
       toast.success(`Recorded ${res.created} expense${res.created === 1 ? '' : 's'}.`)
       clear()
@@ -207,16 +210,22 @@ function CountPanel({ account }: { account: FinancialAccount }) {
 
           <ul className="divide-y divide-border">
             {draft.items.map((item) => (
-              <li key={item.id} className="flex items-center gap-2 py-2">
-                <span className="min-w-0 flex-1 truncate text-base font-medium">{categoryName(item.category)}</span>
+              <li key={item.id} className="flex flex-wrap items-center gap-2 py-2 sm:flex-nowrap">
+                <span className="min-w-0 flex-1 truncate text-base font-medium sm:w-36 sm:flex-none">{categoryName(item.category)}</span>
+                <input
+                  aria-label={`Comment for ${categoryName(item.category)}`}
+                  placeholder="Add a comment"
+                  autoComplete="off"
+                  className="input order-last h-11 basis-full text-base sm:order-none sm:min-w-0 sm:flex-1 sm:basis-0"
+                  value={item.note ?? ''}
+                  onChange={(e) => editItem(item.id, { note: e.target.value })}
+                />
                 <AmountInput
                   id={`amt-${item.id}`}
                   label={`Amount for ${categoryName(item.category)}`}
                   autoFocus={!item.amount}
                   value={item.amount}
-                  onChange={(value) => setDraft((d) => ({
-                    ...d, items: d.items.map((i) => (i.id === item.id ? { ...i, amount: value } : i)),
-                  }))}
+                  onChange={(value) => editItem(item.id, { amount: value })}
                 />
                 <button
                   type="button"
