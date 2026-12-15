@@ -10,6 +10,7 @@ import {
 } from 'lucide-react'
 import { MoneyInput } from '@/components/ui/MoneyInput'
 import { Modal } from '@/components/ui/Modal'
+import { PageHelp } from '@/components/shared/PageHelp'
 import {
   useProjects,
   useProject,
@@ -537,6 +538,12 @@ function ProjectDetailView({ projectId, onBack }: {
 }
 
 // ── Main Page (Hooks Wrapper) ─────────────────────────────────────────────────
+const HELP = [
+  ['What is this for?', 'Planning the cost of a bigger goal, such as a wedding or a renovation, and tracking the spending against it.'],
+  ['How do I start?', 'Create a project, then add planning items: one for each part of the cost, with an amount for each.'],
+  ['Where do I see the details?', 'Open a project to see its items and what has been spent on them so far.'],
+] as const
+
 export function ProjectsPage() {
   const { data: projects = [], isLoading, isError, refetch } = useProjects()
   const { data: summary } = useProjectSummary()
@@ -562,11 +569,9 @@ export function ProjectsPage() {
     <div className="space-y-6">
       {/* Header */}
       <div className="flex items-center justify-between">
-        <div>
+        <div className="flex items-center gap-1">
           <h2 className="text-xl font-bold text-foreground">Projects</h2>
-          <p className="text-sm text-muted-foreground">
-            Plan and track expenses for your projects
-          </p>
+          <PageHelp title="projects" items={HELP} />
         </div>
         <button
           onClick={() => setShowCreateModal(true)}

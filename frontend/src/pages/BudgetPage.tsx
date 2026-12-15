@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import { MoneyInput } from '@/components/ui/MoneyInput'
 import { Modal } from '@/components/ui/Modal'
+import { PageHelp } from '@/components/shared/PageHelp'
 import {
   useBudgetPerformance,
   useUpsertMonthlyBudget,
@@ -124,13 +125,14 @@ function SetBudgetModal({
   const upsertBudget = useUpsertMonthlyBudget()
 
   const totalAmountInput = useCalculatorInput({ initialValue: currentLimit })
+  const { setValue: setTotalAmount } = totalAmountInput
   const [notes, setNotes] = useState(currentNotes)
   const [allocations, setAllocations] = useState<Record<number, string>>({})
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     if (isOpen) {
-      totalAmountInput.setValue(currentLimit)
+      setTotalAmount(currentLimit)
       setNotes(currentNotes)
       const initialMap: Record<number, string> = {}
       currentAllocations.forEach((alloc) => {
@@ -141,7 +143,7 @@ function SetBudgetModal({
       setAllocations(initialMap)
       setError(null)
     }
-  }, [isOpen, currentLimit, currentNotes, currentAllocations, totalAmountInput])
+  }, [isOpen, currentLimit, currentNotes, currentAllocations, setTotalAmount])
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -209,7 +211,7 @@ function SetBudgetModal({
       )}
 
       <form onSubmit={handleSubmit} className="space-y-4">
-        <MoneyInput id="total-amount" label="Total monthly spending ceiling" calc={totalAmountInput} required hint="Variable day-to-day limit (groceries, leisure, transport). Fixed bills are tracked separately." />
+        <MoneyInput id="total-amount" label="Total monthly spending ceiling" calc={totalAmountInput} required />
 
         <div>
           <label htmlFor="budget-notes" className="block text-xs font-medium text-foreground mb-1">
@@ -292,6 +294,14 @@ function SetBudgetModal({
 }
 
 // ── Main Budget Page ────────────────────────────────────────────────────────
+const HELP = [
+  ['What is this for?', 'Keeping day-to-day spending under a monthly limit, so savings are not eaten by small purchases.'],
+  ['What is the monthly ceiling?', 'The most you plan to spend on variable costs this month: groceries, leisure and transport. Fixed bills are tracked separately.'],
+  ['What do the colours mean?', 'On track is under 80% of the ceiling. Near limit starts at 80%. Exceeded means you are over it.'],
+  ['What is Unbudgeted?', 'Spending in a category that has no allocation. It is shown separately and is not counted as exceeded.'],
+  ['Can I split the budget by category?', 'Yes. Use Adjust budget to set a sub-limit for each category.'],
+] as const
+
 export function BudgetPage() {
   const today = useMemo(() => new Date(), [])
   const [selectedYear, setSelectedYear] = useState(today.getFullYear())
@@ -335,11 +345,9 @@ export function BudgetPage() {
     <div className="space-y-6">
       {/* Header & Controls */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
+        <div className="flex items-center gap-1">
           <h1 className="text-2xl font-bold tracking-tight text-foreground">Monthly budget limits</h1>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Ceilings, category allocations, and variable spending performance
-          </p>
+          <PageHelp title="monthly budget" items={HELP} />
         </div>
 
         {/* Month Selector Controls */}
@@ -478,7 +486,6 @@ export function BudgetPage() {
               <p className="text-xl font-bold text-foreground tabular-nums">
                 {formatMoney(performance.budget_limit)}
               </p>
-              <p className="text-[11px] text-muted-foreground">Configured spending ceiling</p>
             </div>
 
             <div className="rounded-xl border border-border bg-white p-4 space-y-1">
@@ -510,7 +517,6 @@ export function BudgetPage() {
               <p className="text-xl font-bold text-foreground tabular-nums">
                 {formatMoney(performance.fixed_spent)}
               </p>
-              <p className="text-[11px] text-muted-foreground">Excluded from variable budget</p>
             </div>
           </div>
 
@@ -547,9 +553,6 @@ export function BudgetPage() {
             <div className="flex items-center justify-between">
               <div>
                 <h2 className="text-sm font-semibold text-foreground">Category breakdown</h2>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  Allocations versus actual variable spending for this month
-                </p>
               </div>
             </div>
 

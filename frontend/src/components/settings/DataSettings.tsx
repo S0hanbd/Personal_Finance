@@ -209,14 +209,6 @@ function ImportSection() {
     <section className="card space-y-4 p-4 sm:p-6" aria-labelledby="import-title">
       <div>
         <h3 id="import-title" className="text-base font-semibold text-foreground">Import data</h3>
-        <p className="mt-0.5 text-sm text-muted-foreground">
-          Add data from a file you exported here (JSON or zip of CSVs), or a CSV of transactions with the columns account,
-          transaction_date, transaction_type, amount and description.
-        </p>
-        <p className="mt-1 text-xs text-muted-foreground">
-          An import only adds. It never changes or deletes what you have: accounts and people with the same name are reused, and
-          rows you already have are skipped. You see a preview first.
-        </p>
       </div>
 
       <div>

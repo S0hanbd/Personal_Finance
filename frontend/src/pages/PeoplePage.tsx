@@ -12,6 +12,7 @@ import {
 import { AccountSelect } from '@/components/ui/AccountSelect'
 import { MoneyInput } from '@/components/ui/MoneyInput'
 import { Modal } from '@/components/ui/Modal'
+import { PageHelp } from '@/components/shared/PageHelp'
 import {
   usePeople,
   useLendingSummary,
@@ -40,6 +41,13 @@ import type { LoanRecord } from '@/types'
  * The JSX is delegated to PeoplePageContent, which is a plain function component — it never
  * calls hooks, so it can be safely rendered without violating React's Rules of Hooks.
  */
+
+const HELP = [
+  ['What is this for?', 'Keeping track of money you lent to people and money you borrowed from them, so you know who owes what.'],
+  ['How do I record a loan?', 'Add the person, then record the amount you lent or borrowed. Record a repayment or collection as it happens; a loan can be settled in parts.'],
+  ['Does a loan change my balances?', 'Yes. A new loan or a repayment moves money through the account you choose.'],
+  ['What are earlier loans?', 'Loans from before you started tracking. They are kept for your records only and never change your balances.'],
+] as const
 
 export function PeoplePage() {
   const { data: summary, isLoading: summaryLoading } = useLendingSummary()
@@ -116,11 +124,9 @@ function PeoplePageContent(props: ContentProps) {
     <div className="space-y-6">
       {/* Header */}
       <div className="flex items-center justify-between">
-        <div>
+        <div className="flex items-center gap-1">
           <h1 className="text-2xl font-bold text-foreground">People & Loans</h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            Track money lent to and borrowed from others
-          </p>
+          <PageHelp title="people and loans" items={HELP} />
         </div>
         <div className="flex gap-2">
           <button

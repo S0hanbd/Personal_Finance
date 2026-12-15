@@ -9,6 +9,7 @@ import {
 } from '@/hooks/useAnalyticsQueries'
 import { toLocalISODate, todayLocal } from '@/lib/date'
 import { ExportButton } from '@/components/shared/ExportButton'
+import { PageHelp } from '@/components/shared/PageHelp'
 import { downloadMonthlyReport } from '@/hooks/useReportsQueries'
 import { PeriodSelector } from '@/components/analytics/PeriodSelector'
 import { MonthlyIncomeExpenseChart } from '@/components/analytics/MonthlyIncomeExpenseChart'
@@ -43,6 +44,13 @@ function ChartCard({ title, children }: ChartCardProps) {
 }
 
 // Content component — no hooks, safe to render conditionally
+const HELP = [
+  ['What is this for?', 'A picture of how your money moves over time: income against spending, where it goes, and how your balances change.'],
+  ['Which period does it show?', 'By default the last 30 days. Use the period selector to change the range; every chart follows it.'],
+  ['Where do the numbers come from?', 'Only your recorded transactions. Anything you have not entered does not appear here.'],
+  ['Can I save a report?', 'Yes. Use Export to download the monthly report as a PDF.'],
+] as const
+
 function AnalyticsPageContent({
   onDateRangeChange,
   monthlyData,
@@ -88,7 +96,10 @@ function AnalyticsPageContent({
     <div className="space-y-6">
       <div className="flex flex-col gap-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <h1 className="text-2xl font-bold text-foreground">Financial analytics</h1>
+          <div className="flex items-center gap-1">
+            <h1 className="text-2xl font-bold text-foreground">Financial analytics</h1>
+            <PageHelp title="analytics" items={HELP} />
+          </div>
           <ExportButton
             options={[
               {

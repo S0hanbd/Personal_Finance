@@ -13,6 +13,7 @@ import type { TransactionType } from '@/types'
 import { formatMoney } from '@/lib/money'
 import { getApiError } from '@/lib/api'
 import { DeleteDialog } from '@/components/shared/DeleteDialog'
+import { PageHelp } from '@/components/shared/PageHelp'
 import { ErrorState } from '@/components/shared/ErrorState'
 
 const TYPE_COLORS: Record<TransactionType, string> = {
@@ -205,6 +206,13 @@ function TypeBadge({ type }: { type: TransactionType }) {
   )
 }
 
+const HELP = [
+  ['What is this for?', 'Every income, expense and transfer you have recorded, in one list.'],
+  ['How do I add one?', 'Press E, or use Record transaction.'],
+  ['How do I find one?', 'Use the filters above the list to narrow it down. Clear all filters brings back the full list.'],
+  ['Can I change or remove one?', 'Yes, from the row. Removing a transaction changes the balance of its account.'],
+] as const
+
 export function TransactionsPage() {
   const [filters, setFilters] = useState<TransactionFilters>(EMPTY_FILTERS)
   const [pendingDeleteId, setPendingDeleteId] = useState<number | null>(null)
@@ -247,11 +255,9 @@ export function TransactionsPage() {
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
+        <div className="flex items-center gap-1">
           <h1 className="text-2xl font-bold tracking-tight text-foreground">Transactions</h1>
-          <p className="text-sm text-muted-foreground mt-0.5">
-            Every income, expense and transfer
-          </p>
+          <PageHelp title="transactions" items={HELP} />
         </div>
         <div className="flex items-center gap-2">
           <ExportButton

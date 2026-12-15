@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { CalendarDays, Plus, AlertCircle, RefreshCw, X, Calculator } from 'lucide-react'
 import { DeleteDialog } from '@/components/shared/DeleteDialog'
+import { PageHelp } from '@/components/shared/PageHelp'
 import {
   useUpcoming,
   useUpcomingSummary,
@@ -308,6 +309,13 @@ function NewModal({ onClose }: { onClose: () => void }) {
   )
 }
 
+const HELP = [
+  ['What is this for?', 'One-off payments you can see coming: fees, planned purchases and renewals.'],
+  ['How do I add one?', 'Use New, and enter what it is and when it is due.'],
+  ['What do the due labels mean?', 'Each item says how many days are left, or how many days it is overdue.'],
+  ['What does Pay do?', 'It records the payment as an expense on the date you choose. If the final price differs from the estimate, enter the actual amount.'],
+] as const
+
 export function UpcomingPage() {
   const [statusFilter, setStatusFilter] = useState('')
   const [isNewOpen, setIsNewOpen] = useState(false)
@@ -339,9 +347,9 @@ export function UpcomingPage() {
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
+        <div className="flex items-center gap-1">
           <h1 className="text-2xl font-bold tracking-tight text-navy">Upcoming</h1>
-          <p className="text-sm text-muted-foreground mt-0.5">One-off payments coming up: fees, planned purchases, renewals.</p>
+          <PageHelp title="upcoming" items={HELP} />
         </div>
         <button
           type="button"

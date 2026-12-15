@@ -12,6 +12,7 @@ import {
 import { AccountSelect } from '@/components/ui/AccountSelect'
 import { MoneyInput } from '@/components/ui/MoneyInput'
 import { Modal } from '@/components/ui/Modal'
+import { PageHelp } from '@/components/shared/PageHelp'
 import {
   useCurrentMonthBills,
   useRecurringBills,
@@ -332,6 +333,13 @@ function NewBillModal({ isOpen, onClose }: NewBillModalProps) {
 }
 
 // ── Main Bills Page ───────────────────────────────────────────────────────────
+const HELP = [
+  ['What is this for?', 'Rent, utilities, subscriptions and other fixed costs that repeat every month, so you do not have to remember them.'],
+  ['How does a bill get paid?', 'Mark a bill as paid when you pay it. The amount is then deducted from the account you choose and counted under Paid this month.'],
+  ['When is a bill overdue?', 'When its due date has passed and it is still unpaid. Overdue bills stay in Unpaid this month until you pay them.'],
+  ['What are bill rules?', 'Each active rule is a recurring template that creates one bill every month. Add one for each fixed cost you have.'],
+] as const
+
 export function BillsPage() {
   const [activeTab, setActiveTab] = useState<'this-month' | 'rules'>('this-month')
   const [isNewBillOpen, setIsNewBillOpen] = useState(false)
@@ -361,11 +369,9 @@ export function BillsPage() {
     <div className="space-y-6">
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
+        <div className="flex items-center gap-1">
           <h1 className="text-2xl font-bold tracking-tight text-foreground">Recurring bills & fixed expenses</h1>
-          <p className="text-sm text-muted-foreground mt-0.5">
-            Track fixed monthly commitments, utilities, and rent with automatic occurrence management
-          </p>
+          <PageHelp title="recurring bills" items={HELP} />
         </div>
         <button
           type="button"
@@ -394,7 +400,6 @@ export function BillsPage() {
           <p className="text-2xl font-bold tracking-tight text-success tabular-nums mt-1">
             {formatMoney(paidTotal)}
           </p>
-          <p className="text-xs text-muted-foreground mt-1">Already deducted from balances</p>
         </div>
 
         <div className="rounded-xl border border-border bg-white p-5">
@@ -402,7 +407,6 @@ export function BillsPage() {
           <p className="text-2xl font-bold tracking-tight text-foreground tabular-nums mt-1">
             {billRules.length}
           </p>
-          <p className="text-xs text-muted-foreground mt-1">Configured recurring templates</p>
         </div>
       </div>
 

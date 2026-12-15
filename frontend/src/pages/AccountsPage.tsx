@@ -22,6 +22,7 @@ import {
 } from '@/hooks/useFinanceQueries'
 import { useCalculatorInput } from '@/hooks/useCalculatorInput'
 import { Modal } from '@/components/ui/Modal'
+import { PageHelp } from '@/components/shared/PageHelp'
 import { MoneyInput } from '@/components/ui/MoneyInput'
 import { useQuickAdd } from '@/store/quickAddStore'
 import { formatMoney, sumMoney, parseMoney } from '@/lib/money'
@@ -117,7 +118,7 @@ function AccountFormModal({ account, onClose }: { account?: FinancialAccount; on
             ))}
           </select>
         </div>
-        <MoneyInput id="account-opening-bal" label="Opening balance" calc={openingBalance} hint="What the account holds today. Leave empty for ৳0." />
+        <MoneyInput id="account-opening-bal" label="Opening balance" calc={openingBalance} />
         <div>
           <label htmlFor="account-desc" className="label">Description <span className="font-normal text-muted-foreground">(optional)</span></label>
           <input id="account-desc" type="text" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="e.g. Salary account" className="input" />
@@ -314,6 +315,13 @@ function AccountCard({ account, onTransfer, onEdit, onRemove }: AccountCardProps
 }
 
 // ── Main Accounts Page ────────────────────────────────────────────────────────
+const HELP = [
+  ['What is this for?', 'Every place your money sits: cash in hand, bank accounts, and mobile wallets such as bKash and Nagad.'],
+  ['What is the opening balance?', 'What the account holds on the day you start tracking it. Leave it empty for ৳0.'],
+  ['How is the balance worked out?', 'The opening balance plus every income, expense and transfer recorded on the account.'],
+  ['Where do I see changes?', 'Press History to see every edit and removal, newest first.'],
+] as const
+
 export function AccountsPage() {
   const [isNewAccountOpen, setIsNewAccountOpen] = useState(false)
   const [editing, setEditing] = useState<FinancialAccount | null>(null)
@@ -332,11 +340,9 @@ export function AccountsPage() {
     <div className="space-y-6">
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
+        <div className="flex items-center gap-1">
           <h1 className="text-2xl font-bold tracking-tight text-foreground">Accounts</h1>
-          <p className="text-sm text-muted-foreground mt-0.5">
-            Cash, bank and mobile wallets
-          </p>
+          <PageHelp title="accounts" items={HELP} />
         </div>
         <div className="flex gap-2">
           <button type="button" onClick={() => setIsHistoryOpen(true)} className="btn-secondary">

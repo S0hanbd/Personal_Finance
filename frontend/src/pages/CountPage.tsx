@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
-import { CircleHelp, Plus, Search, X } from 'lucide-react'
+import { Plus, Search, X } from 'lucide-react'
+import { PageHelp } from '@/components/shared/PageHelp'
 import {
   useActiveAccounts,
   useCreateCategory,
@@ -9,7 +10,6 @@ import {
 } from '@/hooks/useFinanceQueries'
 import { evaluateExpression } from '@/hooks/useCalculatorInput'
 import { useCountDraft, type CountItem } from '@/hooks/useCountDraft'
-import { Modal } from '@/components/ui/Modal'
 import { formatMoney, parseMoney, subtractMoney, sumMoney } from '@/lib/money'
 import { getApiError } from '@/lib/api'
 import { cn } from '@/lib/utils'
@@ -282,22 +282,13 @@ function CountPanel({ account }: { account: FinancialAccount }) {
 export function CountPage() {
   const { data: accounts = [], isLoading, isError, refetch } = useActiveAccounts()
   const [selectedId, setSelectedId] = useState<number | null>(null)
-  const [helpOpen, setHelpOpen] = useState(false)
   const selected = accounts.find((a) => a.id === selectedId) ?? accounts[0]
 
   return (
     <div className="mx-auto max-w-3xl space-y-5">
       <div className="flex items-center gap-1">
         <h1 className="text-2xl font-bold tracking-tight text-foreground">Count money</h1>
-        <button
-          type="button"
-          aria-label="How counting works"
-          title="How it works"
-          onClick={() => setHelpOpen(true)}
-          className="inline-flex h-11 w-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-        >
-          <CircleHelp className="h-6 w-6" aria-hidden="true" />
-        </button>
+        <PageHelp title="counting" items={HELP} />
       </div>
 
       {isLoading && (
@@ -339,18 +330,6 @@ export function CountPage() {
         </>
       )}
 
-      {helpOpen && (
-        <Modal title="How counting works" size="lg" onClose={() => setHelpOpen(false)}>
-          <dl className="space-y-4">
-            {HELP.map(([question, answer]) => (
-              <div key={question}>
-                <dt className="text-base font-semibold">{question}</dt>
-                <dd className="mt-0.5 text-base text-muted-foreground">{answer}</dd>
-              </div>
-            ))}
-          </dl>
-        </Modal>
-      )}
     </div>
   )
 }

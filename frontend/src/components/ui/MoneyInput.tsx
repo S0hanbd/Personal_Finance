@@ -35,13 +35,15 @@ export function MoneyInput({ id, label, calc, required, autoFocus, large, hint, 
           onChange={calc.handleChange}
           onBlur={calc.handleBlur}
           onKeyDown={calc.handleKeyDown}
-          aria-describedby={`${id}-hint`}
+          aria-describedby={showPreview || hint ? `${id}-hint` : undefined}
           className={cn('input pl-7', large && 'h-11 text-lg font-semibold')}
         />
       </div>
-      <p id={`${id}-hint`} className="mt-1 text-xs text-muted-foreground" aria-live="polite">
-        {showPreview ? <span className="font-medium text-primary">= {formatMoney(calc.previewValue ?? '0')}</span> : hint ?? 'You can type a sum, e.g. 200+150'}
-      </p>
+      {(showPreview || hint) && (
+        <p id={`${id}-hint`} className="mt-1 text-xs text-muted-foreground" aria-live="polite">
+          {showPreview ? <span className="font-medium text-primary">= {formatMoney(calc.previewValue ?? '0')}</span> : hint}
+        </p>
+      )}
     </div>
   )
 }

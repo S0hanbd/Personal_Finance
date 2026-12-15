@@ -53,7 +53,7 @@ function EarlierLoanForm({ loan, onClose }: { loan: LoanRecord | null; onClose: 
   }
 
   return (
-    <Modal title={loan ? 'Edit earlier loan' : 'Add earlier loan'} description="Your account balances won’t change." onClose={onClose}>
+    <Modal title={loan ? 'Edit earlier loan' : 'Add earlier loan'} onClose={onClose}>
       <form onSubmit={submit} className="space-y-4">
         {error && <p className="rounded-lg bg-danger/10 p-3 text-sm text-danger" role="alert">{error}</p>}
         <fieldset>
@@ -122,7 +122,6 @@ export function EarlierLoans({ loans, onSettle }: EarlierLoansProps) {
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border p-4">
         <div>
           <h2 id="earlier-loans-title" className="text-base font-semibold text-foreground">Loans from before I started tracking</h2>
-          <p className="text-sm text-muted-foreground">These don’t change your balances.</p>
         </div>
         <button type="button" className="btn-primary" onClick={() => setEditing('new')}>
           <Plus className="h-4 w-4" aria-hidden="true" /> Add earlier loan
