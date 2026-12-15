@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
-import { CircleHelp, Plus, X } from 'lucide-react'
+import { CircleHelp, Plus, Search, X } from 'lucide-react'
 import {
   useActiveAccounts,
   useCreateCategory,
@@ -13,14 +13,14 @@ import { Modal } from '@/components/ui/Modal'
 import { formatMoney, parseMoney, subtractMoney, sumMoney } from '@/lib/money'
 import { getApiError } from '@/lib/api'
 import { cn } from '@/lib/utils'
-import type { FinancialAccount } from '@/types'
+import type { ExpenseCategory, FinancialAccount } from '@/types'
 
 /** The category the server files the leftover under. */
 const UNACCOUNTED = 'Unaccounted'
 
 const HELP = [
   ['What is this for?', 'Finding out where your money went when you forgot to write it down.'],
-  ['How do I use it?', 'Pick an account and enter the money you have now. Then tap what you spent on and enter each amount, with a comment if you like. Sums like 200+150 work too.'],
+  ['How do I use it?', 'Pick an account and enter the money you have now. Then tap what you spent on, or type to search or add a category, and enter each amount, with a comment if you like. Sums like 200+150 work too.'],
   ['What if I can’t remember everything?', 'That’s fine. Whatever is left is recorded as “Unaccounted”.'],
   ['When is it saved?', 'Only when you press Record. Each item then becomes a normal expense dated today, which you can edit in Transactions.'],
   ['Can I close the app halfway?', 'Yes. Your draft stays on this device, separately for each account.'],
@@ -73,7 +73,7 @@ function CountPanel({ account }: { account: FinancialAccount }) {
   const { data: categories = [] } = useExpenseCategories()
   const createCategory = useCreateCategory()
   const reconcile = useReconcileAccount(account.id)
-  const [newCategory, setNewCategory] = useState<string | null>(null)
+  const [query, setQuery] = useState('')
 
   const categoryName = (id: number) => categories.find((c) => c.id === id)?.name ?? 'Category'
 
@@ -100,19 +100,35 @@ function CountPanel({ account }: { account: FinancialAccount }) {
   const editItem = (id: string, change: Partial<CountItem>) =>
     setDraft((d) => ({ ...d, items: d.items.map((i) => (i.id === id ? { ...i, ...change } : i)) }))
 
-  const addItem = (category: number) =>
+  const name = query.trim()
+  const choices = categories.filter((c) => c.status === 'active' && c.name !== UNACCOUNTED)
+  const startsWithName = (c: ExpenseCategory) => c.name.toLowerCase().startsWith(name.toLowerCase())
+  // Names that start with the typed text come first, so Enter picks the likeliest one
+  const matches = choices.filter((c) => c.name.toLowerCase().includes(name.toLowerCase()))
+    .sort((x, y) => Number(startsWithName(y)) - Number(startsWithName(x)))
+  const exactMatch = matches.find((c) => c.name.toLowerCase() === name.toLowerCase())
+
+  const addItem = (category: number) => {
     setDraft((d) => ({ ...d, items: [...d.items, { id: crypto.randomUUID(), category, amount: '' }] }))
+    setQuery('')
+  }
 
   const addCategory = async () => {
-    const name = newCategory?.trim()
-    if (!name) return
+    if (!name || createCategory.isPending) return
     try {
       const created = await createCategory.mutateAsync(name)
-      setNewCategory(null)
       addItem(created.id)
     } catch (err) {
       toast.error(getApiError(err))
     }
+  }
+
+  /** Enter picks the exact match, else the first one shown, else adds a new category. */
+  const submitQuery = () => {
+    if (!name) return
+    const pick = exactMatch ?? matches[0]
+    if (pick) addItem(pick.id)
+    else void addCategory()
   }
 
   const discard = () => {
@@ -166,44 +182,40 @@ function CountPanel({ account }: { account: FinancialAccount }) {
         <div className="space-y-5 border-t border-border p-5 sm:p-6">
           <div>
             <h2 className="mb-3 text-base font-medium">Where did it go?</h2>
+            <form className="relative mb-3" role="search" onSubmit={(e) => { e.preventDefault(); submitQuery() }}>
+              <Search className="pointer-events-none absolute left-3 top-3 h-5 w-5 text-muted-foreground" aria-hidden="true" />
+              <input
+                aria-label="Search or add a category"
+                placeholder="Search or add a category"
+                autoComplete="off"
+                maxLength={100}
+                className="input h-11 pl-10 text-base"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Escape') setQuery('') }}
+              />
+            </form>
             <div className="flex flex-wrap gap-2">
-              {categories.filter((c) => c.status === 'active' && c.name !== UNACCOUNTED).map((c) => (
+              {matches.map((c) => (
                 <button
                   key={c.id}
                   type="button"
                   onClick={() => addItem(c.id)}
-                  className="min-h-11 rounded-full bg-primary/10 px-5 text-base font-medium text-primary transition-colors hover:bg-primary/20"
+                  className="min-h-11 max-w-full truncate rounded-full bg-primary/10 px-5 text-base font-medium text-primary transition-colors hover:bg-primary/20"
                 >
                   {c.name}
                 </button>
               ))}
-              {newCategory === null ? (
+              {name && !exactMatch && (
                 <button
                   type="button"
-                  onClick={() => setNewCategory('')}
-                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-dashed border-secondary px-5 text-base font-medium text-foreground transition-colors hover:bg-muted"
+                  onClick={() => void addCategory()}
+                  disabled={createCategory.isPending}
+                  className="inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-full border border-dashed border-secondary px-5 text-base font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-50"
                 >
-                  <Plus className="h-4 w-4" aria-hidden="true" /> New
+                  <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span className="truncate">Add “{name}”</span>
                 </button>
-              ) : (
-                <form className="flex w-full gap-2 sm:w-auto" onSubmit={(e) => { e.preventDefault(); void addCategory() }}>
-                  <input
-                    aria-label="New category name"
-                    placeholder="Category name"
-                    autoFocus
-                    maxLength={100}
-                    className="input h-11 min-w-0 flex-1 text-base sm:w-48"
-                    value={newCategory}
-                    onChange={(e) => setNewCategory(e.target.value)}
-                    onKeyDown={(e) => { if (e.key === 'Escape') setNewCategory(null) }}
-                  />
-                  <button type="submit" className="btn-secondary h-11 text-base" disabled={!newCategory.trim() || createCategory.isPending}>
-                    Add
-                  </button>
-                  <button type="button" className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted" aria-label="Cancel new category" onClick={() => setNewCategory(null)}>
-                    <X className="h-5 w-5" aria-hidden="true" />
-                  </button>
-                </form>
               )}
             </div>
           </div>

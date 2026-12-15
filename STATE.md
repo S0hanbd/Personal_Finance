@@ -403,3 +403,4 @@ pnpm.cmd run dev --host 127.0.0.1 --port 5173
 * Symptom: Record on the Count page said "Something went wrong". Cause: the page was new but ports 8000 (`--noreload`) and 8765 were servers started before the endpoint existed, so it returned an HTML 404.
 * `run.bat` now calls `stop.bat` first. `desktop/app.pyw` replaces a running copy when backend code or the built UI is newer than its start (`window.pid` date). `getApiError` names an outdated server on an HTML 404.
 * **Agents: never leave a `--noreload` server running, and after adding an endpoint have the user restart.**
+* One "Search or add a category" box filters the category buttons (prefix matches first); Enter picks the first match or adds a new category.
