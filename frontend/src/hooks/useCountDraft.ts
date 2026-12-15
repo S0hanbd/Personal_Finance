@@ -25,5 +25,10 @@ export function useCountDraft(accountId: number) {
   }, [accountId, draft])
 
   const clear = useCallback(() => setDraft(EMPTY), [])
-  return { draft, setDraft, clear }
+  /** Undo a discard; also writes storage, as the panel may be gone by then. */
+  const restore = useCallback((previous: CountDraft) => {
+    localStorage.setItem(key(accountId), JSON.stringify(previous))
+    setDraft(previous)
+  }, [accountId])
+  return { draft, setDraft, clear, restore }
 }
