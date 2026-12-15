@@ -398,3 +398,8 @@ pnpm.cmd run dev --host 127.0.0.1 --port 5173
 * Not done: counting several accounts at once; draft is browser-local (not synced). Run `pnpm.cmd build:desktop` for the desktop app.
 * UI pass (2026-12-16): the page shows no instructions; they live in the "?" dialog (`HELP` in `CountPage.tsx`). First account preselected, amounts accept sums, Discard has Undo. Checked at 320/375/768/1280px.
 * Each count item has an optional comment, saved as the transaction description.
+
+## 11. Outdated server fix (2026-12-16)
+* Symptom: Record on the Count page said "Something went wrong". Cause: the page was new but ports 8000 (`--noreload`) and 8765 were servers started before the endpoint existed, so it returned an HTML 404.
+* `run.bat` now calls `stop.bat` first. `desktop/app.pyw` replaces a running copy when backend code or the built UI is newer than its start (`window.pid` date). `getApiError` names an outdated server on an HTML 404.
+* **Agents: never leave a `--noreload` server running, and after adding an endpoint have the user restart.**

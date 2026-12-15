@@ -7,6 +7,7 @@ import os
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 from socketserver import ThreadingMixIn
 from wsgiref.simple_server import WSGIServer, make_server
@@ -15,6 +16,7 @@ ROOT = Path(__file__).resolve().parent.parent
 PORT = 8765
 URL = f'http://127.0.0.1:{PORT}'
 DATA = Path(os.environ['LOCALAPPDATA']) / 'FinanceTracer'
+WINDOW_PID = DATA / 'window.pid'  # written when a server starts, so its date is the start time
 
 
 class Server(ThreadingMixIn, WSGIServer):
@@ -39,6 +41,36 @@ def open_window():
     ])
 
 
+def is_outdated():
+    """True when the code or the built UI changed after the running copy started."""
+    if not WINDOW_PID.is_file():
+        return False
+    files = [ROOT / 'frontend/dist-desktop/index.html']
+    for folder in ('apps', 'config'):
+        files += (ROOT / 'backend' / folder).rglob('*.py')
+    return max(f.stat().st_mtime for f in files) > WINDOW_PID.stat().st_mtime
+
+
+def close_running_copy():
+    # A normal close request, not a kill: the running copy stops its server when its window closes.
+    subprocess.run(['taskkill', '/PID', WINDOW_PID.read_text()],
+                   capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
+
+
+def bind(application):
+    # shortcut: stdlib server, fine for one local user; use waitress if it ever serves others
+    return make_server('127.0.0.1', PORT, application, server_class=Server)
+
+
+def bind_after_close(application):
+    for _ in range(40):
+        try:
+            return bind(application)
+        except OSError:
+            time.sleep(0.25)
+    raise RuntimeError('An older copy of the app is still running. Close its window and try again.')
+
+
 def main():
     DATA.mkdir(parents=True, exist_ok=True)
     # pythonw has no console; Django and wsgiref need somewhere to write.
@@ -55,16 +87,20 @@ def main():
     application = get_wsgi_application()
 
     try:
-        # shortcut: stdlib server, fine for one local user; use waitress if it ever serves others
-        server = make_server('127.0.0.1', PORT, application, server_class=Server)
+        server = bind(application)
     except OSError:
-        open_window()  # already running: just show another window
-        return
+        if not is_outdated():
+            open_window()  # already running: just show another window
+            return
+        close_running_copy()
+        server = bind_after_close(application)
 
     os.truncate(DATA / 'app.log', 0)  # fresh log, only for the copy that owns the server
     call_command('migrate', interactive=False, verbosity=0)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    open_window().wait()
+    window = open_window()
+    WINDOW_PID.write_text(str(window.pid))
+    window.wait()
     server.shutdown()
 
 

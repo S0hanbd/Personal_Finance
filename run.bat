@@ -54,6 +54,10 @@ if "!PNPM_CMD!"=="" (
     exit /b 1
 )
 
+:: Replace servers left over from an earlier start; they would keep serving old code
+call "%ROOT_DIR%stop.bat"
+title Personal Finance - Project Launcher
+
 :: 3. Run database migrations
 echo [*] Step 1/3: Checking database migrations...
 cd /d "%ROOT_DIR%backend"

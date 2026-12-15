@@ -99,6 +99,10 @@ export function getApiError(err: unknown, fallback = 'Something went wrong. Plea
 
   const data: unknown = err.response.data
   if (typeof data === 'string') {
+    // The API answers a missing record in JSON; an HTML 404 means the server has no such endpoint
+    if (err.response.status === 404 && data.trimStart().startsWith('<')) {
+      return 'The app was updated but its server is still the old version. Close the app and start it again.'
+    }
     // HTML error pages / plain-text bodies are not user-facing messages
     const text = data.trim()
     return text && text.length <= 200 && !text.startsWith('<') ? text : fallback

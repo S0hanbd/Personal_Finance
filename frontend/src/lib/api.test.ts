@@ -26,6 +26,11 @@ describe('getApiError', () => {
     expect(getApiError(axiosErr('<!DOCTYPE html><html>500</html>', 500), 'Fallback')).toBe('Fallback')
   })
 
+  it('names an outdated server when the endpoint does not exist', () => {
+    expect(getApiError(axiosErr('\n<!doctype html><title>Not Found</title>', 404))).toMatch(/old version/)
+    expect(getApiError(axiosErr({ detail: 'Not found.' }, 404))).toBe('Not found.')
+  })
+
   it('handles network and non-axios errors', () => {
     const netErr = new AxiosError('Network Error', 'ERR_NETWORK')
     expect(getApiError(netErr)).toMatch(/network/i)
