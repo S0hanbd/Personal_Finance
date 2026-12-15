@@ -385,3 +385,9 @@ pnpm.cmd run dev --host 127.0.0.1 --port 5173
 ## 8. Desktop App (2026-12-15)
 * `desktop/app.pyw` + `config/settings/desktop.py`: one local server (port 8765) for UI and API, shown in an Edge app window; the desktop shortcut starts it.
 * **After any frontend change run `pnpm.cmd build:desktop`** (output: `frontend/dist-desktop`), or the desktop app keeps showing the old UI.
+
+## 9. Data Export / Import (2026-12-15)
+* Settings → "Your data": export everything or one account as JSON or a zip of CSVs; import JSON, a zip of CSVs, or a single transactions CSV. Account removal dialog links to a per-account export.
+* Backend: `apps/dataio` (`schema.py` columns, `export.py`, `formats.py`, `importer.py`); API `GET /api/data/export/?fmt=json|csv&account=<id>`, `POST /api/data/import/` (multipart `file`, `dry_run`, default is a preview).
+* Import only adds: accounts/people/categories/projects matched by name, identical transactions/transfers/loans/upcoming payments skipped, budgets and bills skipped when the month/name exists. Preview = real import in a rolled-back transaction.
+* Not exported: removed accounts and what only exists on them, bill occurrences, paid-links between payments and bills/upcoming items, users/passwords.

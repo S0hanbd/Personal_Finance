@@ -9,6 +9,7 @@ import {
   RefreshCw,
   AlertCircle,
   History,
+  Download,
   Pencil,
   Trash2,
 } from 'lucide-react'
@@ -25,6 +26,7 @@ import { MoneyInput } from '@/components/ui/MoneyInput'
 import { useQuickAdd } from '@/store/quickAddStore'
 import { formatMoney, sumMoney, parseMoney } from '@/lib/money'
 import { getApiError } from '@/lib/api'
+import { downloadExport } from '@/lib/dataTransfer'
 import type { AccountChange, FinancialAccount, AccountType } from '@/types'
 
 // ── Icons & Colors per Account Type ──────────────────────────────────────────
@@ -134,6 +136,11 @@ function AccountFormModal({ account, onClose }: { account?: FinancialAccount; on
 // ── Remove confirmation ──────────────────────────────────────────────────────
 function RemoveAccountModal({ account, onClose }: { account: FinancialAccount; onClose: () => void }) {
   const removeMutation = useRemoveAccount()
+  const [downloadError, setDownloadError] = useState(false)
+  const handleDownload = () => {
+    setDownloadError(false)
+    downloadExport('json', account.id).catch(() => setDownloadError(true))
+  }
 
   return (
     <Modal title={`Remove ${account.name}?`} onClose={onClose} size="sm">
@@ -141,6 +148,13 @@ function RemoveAccountModal({ account, onClose }: { account: FinancialAccount; o
         Its balance of <strong className="tabular-nums">{formatMoney(account.current_balance)}</strong> will leave your total.
         Past transactions stay, and the removal is recorded in History. You can't undo this here.
       </p>
+      <button type="button" onClick={handleDownload} className="mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline">
+        <Download className="h-4 w-4" aria-hidden="true" />
+        Download this account's data first
+      </button>
+      {downloadError && (
+        <p role="alert" className="mt-2 text-sm text-danger">Could not download the file. Check your connection and try again.</p>
+      )}
       {removeMutation.isError && (
         <p role="alert" className="mt-3 text-sm text-danger">
           {getApiError(removeMutation.error, 'Could not remove the account. Check your connection and try again.')}

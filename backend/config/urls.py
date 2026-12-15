@@ -18,6 +18,7 @@ def api_root(request):
             'analytics': '/api/analytics/',
             'projects': '/api/projects/',
             'reports': '/api/reports/',
+            'data': '/api/data/',
             'admin': '/admin/',
             'token_refresh': '/api/token/refresh/'
         }
@@ -36,5 +37,6 @@ urlpatterns = [
     path('api/analytics/', include('apps.analytics.urls')),
     path('api/projects/', include('apps.projects.urls')),
     path('api/reports/', include('apps.reports.urls')),
+    path('api/data/', include('apps.dataio.urls')),
     path('api/token/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
 ]

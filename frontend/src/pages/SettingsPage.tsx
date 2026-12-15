@@ -1,13 +1,15 @@
 import { useState } from 'react'
-import { User, Lock } from 'lucide-react'
+import { User, Lock, Database } from 'lucide-react'
 import { ProfileSettings } from '@/components/settings/ProfileSettings'
 import { PasswordSettings } from '@/components/settings/PasswordSettings'
+import { DataSettings } from '@/components/settings/DataSettings'
 
-type TabType = 'profile' | 'password'
+type TabType = 'profile' | 'password' | 'data'
 
 const TABS: { id: TabType; label: string; icon: typeof User }[] = [
   { id: 'profile', label: 'Profile', icon: User },
   { id: 'password', label: 'Password', icon: Lock },
+  { id: 'data', label: 'Your data', icon: Database },
 ]
 
 export function SettingsPage() {
@@ -44,6 +46,7 @@ export function SettingsPage() {
       <div role="tabpanel">
         {activeTab === 'profile' && <ProfileSettings />}
         {activeTab === 'password' && <PasswordSettings />}
+        {activeTab === 'data' && <DataSettings />}
       </div>
     </div>
   )
