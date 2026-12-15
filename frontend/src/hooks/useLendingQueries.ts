@@ -52,7 +52,10 @@ export function useSettlements() {
 export interface LendMoneyPayload {
   person_name: string
   amount: string
-  account_id: number
+  /** null only with already_happened */
+  account_id: number | null
+  /** The loan is from before tracking started: no transaction is created. */
+  already_happened: boolean
   due_date?: string | null
   notes?: string
   phone?: string
@@ -73,7 +76,10 @@ export function useLendMoney() {
 export interface BorrowMoneyPayload {
   person_name: string
   amount: string
-  account_id: number
+  /** null only with already_happened */
+  account_id: number | null
+  /** The loan is from before tracking started: no transaction is created. */
+  already_happened: boolean
   due_date?: string | null
   notes?: string
   phone?: string

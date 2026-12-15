@@ -53,10 +53,11 @@ class LoanRecordViewSet(viewsets.ModelViewSet):
     def lend(self, request):
         serializer = LendMoneySerializer(data=request.data, context={'request': request})
         serializer.is_valid(raise_exception=True)
-        account = FinancialAccount.objects.get(
+        # None when the loan already happened before tracking started
+        account = FinancialAccount.objects.filter(
             id=serializer.validated_data['account_id'],
             user=request.user,
-        )
+        ).first()
         try:
             loan = lend_money(
                 user=request.user,
@@ -80,10 +81,11 @@ class LoanRecordViewSet(viewsets.ModelViewSet):
     def borrow(self, request):
         serializer = BorrowMoneySerializer(data=request.data, context={'request': request})
         serializer.is_valid(raise_exception=True)
-        account = FinancialAccount.objects.get(
+        # None when the loan already happened before tracking started
+        account = FinancialAccount.objects.filter(
             id=serializer.validated_data['account_id'],
             user=request.user,
-        )
+        ).first()
         try:
             loan = borrow_money(
                 user=request.user,

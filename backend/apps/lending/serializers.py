@@ -71,7 +71,9 @@ class LoanSettlementSerializer(serializers.ModelSerializer):
 class LendMoneySerializer(serializers.Serializer):
     person_name = serializers.CharField(max_length=100)
     amount = serializers.DecimalField(max_digits=15, decimal_places=2)
-    account_id = serializers.IntegerField()
+    account_id = serializers.IntegerField(required=False, allow_null=True)
+    # The money moved before tracking started: record the loan without a transaction.
+    already_happened = serializers.BooleanField(default=False)
     due_date = serializers.DateField(required=False, allow_null=True)
     transaction_date = serializers.DateField(required=False, allow_null=True)
     notes = serializers.CharField(required=False, allow_blank=True, max_length=500)
@@ -85,31 +87,20 @@ class LendMoneySerializer(serializers.Serializer):
 
     def validate_account_id(self, value):
         user = self.context['request'].user
-        if not FinancialAccount.objects.filter(id=value, user=user).exclude(status='removed').exists():
+        if value is not None and not FinancialAccount.objects.filter(id=value, user=user).exclude(status='removed').exists():
             raise serializers.ValidationError("Invalid account selected.")
         return value
 
+    def validate(self, attrs):
+        if attrs['already_happened']:
+            attrs['account_id'] = None
+        elif attrs.get('account_id') is None:
+            raise serializers.ValidationError({'account_id': 'Select an account.'})
+        return attrs
 
-class BorrowMoneySerializer(serializers.Serializer):
-    person_name = serializers.CharField(max_length=100)
-    amount = serializers.DecimalField(max_digits=15, decimal_places=2)
-    account_id = serializers.IntegerField()
-    due_date = serializers.DateField(required=False, allow_null=True)
-    transaction_date = serializers.DateField(required=False, allow_null=True)
-    notes = serializers.CharField(required=False, allow_blank=True, max_length=500)
-    phone = serializers.CharField(required=False, allow_blank=True, max_length=20)
-    email = serializers.EmailField(required=False, allow_blank=True)
 
-    def validate_amount(self, value):
-        if value <= 0:
-            raise serializers.ValidationError("Amount must be greater than zero.")
-        return value
-
-    def validate_account_id(self, value):
-        user = self.context['request'].user
-        if not FinancialAccount.objects.filter(id=value, user=user).exclude(status='removed').exists():
-            raise serializers.ValidationError("Invalid account selected.")
-        return value
+class BorrowMoneySerializer(LendMoneySerializer):
+    pass
 
 
 class SettleLoanSerializer(serializers.Serializer):

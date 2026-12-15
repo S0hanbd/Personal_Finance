@@ -4,6 +4,7 @@ from apps.accounts.services import account_balance
 import pytest
 from apps.accounts.models import FinancialAccount
 from apps.lending.models import Person, LoanSettlement
+from apps.transactions.models import Transaction
 from apps.lending.services import lend_money, borrow_money, record_settlement, with_loan_totals
 
 
@@ -297,3 +298,25 @@ class TestLendingRegressions:
         loan = lend_money(user=user, person_name='A', amount=Decimal('10'), account=account)
         assert client.patch(f'/api/lending/loans/{loan.id}/', {'status': 'settled'}).status_code == 405
         assert client.delete(f'/api/lending/loans/{loan.id}/').status_code == 405
+
+    @pytest.mark.parametrize('verb, total', [('lend', 'total_lent'), ('borrow', 'total_borrowed')])
+    def test_loan_from_before_tracking_moves_no_money(self, lending_setup, verb, total):
+        client, account = lending_setup['client'], lending_setup['account']
+        res = client.post(f'/api/lending/loans/{verb}/', {
+            'person_name': 'Rahim', 'amount': '500.00', 'already_happened': True}, format='json')
+        assert res.status_code == 201
+        assert Transaction.objects.count() == 0
+        assert account_balance(account) == Decimal('50000.00')
+        assert client.get('/api/lending/people/summary/').data[total] == '500.00'
+
+        # Settling it later is real money, so that does move the balance.
+        settled = client.post(f"/api/lending/loans/{res.data['id']}/settle/", {
+            'amount': '500.00', 'account_id': account.id}, format='json')
+        assert settled.status_code == 201
+        assert account_balance(account) == Decimal('50500.00' if verb == 'lend' else '49500.00')
+
+    def test_account_is_still_required_for_a_new_loan(self, lending_setup):
+        res = lending_setup['client'].post('/api/lending/loans/lend/', {
+            'person_name': 'Rahim', 'amount': '500.00'}, format='json')
+        assert res.status_code == 400
+        assert 'account_id' in res.data

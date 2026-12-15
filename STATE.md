@@ -404,3 +404,7 @@ pnpm.cmd run dev --host 127.0.0.1 --port 5173
 * `run.bat` now calls `stop.bat` first. `desktop/app.pyw` replaces a running copy when backend code or the built UI is newer than its start (`window.pid` date). `getApiError` names an outdated server on an HTML 404.
 * **Agents: never leave a `--noreload` server running, and after adding an endpoint have the user restart.**
 * One "Search or add a category" box filters the category buttons (prefix matches first); Enter picks the first match or adds a new category.
+
+## 12. Earlier loans + desktop refresh (2026-12-16)
+* Lend/Borrow forms: "This was before I started tracking" saves the loan with no transaction (`already_happened: true`, no `account_id`). Settling it later is a normal transaction. The loan's original date is not stored.
+* Desktop settings look UI files up per request (`WHITENOISE_AUTOREFRESH`), so `build:desktop` no longer blanks an open window. Backend changes still need the app reopened.
