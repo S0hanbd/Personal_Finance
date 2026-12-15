@@ -6,6 +6,7 @@ import { RegisterPage } from '@/pages/auth/RegisterPage'
 import { DashboardPage } from '@/pages/DashboardPage'
 import { TransactionsPage } from '@/pages/TransactionsPage'
 import { AccountsPage } from '@/pages/AccountsPage'
+import { CountPage } from '@/pages/CountPage'
 import { BillsPage } from '@/pages/BillsPage'
 import { BudgetPage } from '@/pages/BudgetPage'
 import UpcomingPage from '../pages/UpcomingPage'
@@ -71,6 +72,7 @@ export const router = createBrowserRouter([
           { path: '/dashboard', element: <DashboardPage /> },
           { path: '/transactions', element: <TransactionsPage /> },
           { path: '/accounts', element: <AccountsPage /> },
+          { path: '/count', element: <CountPage /> },
           { path: '/bills', element: <BillsPage /> },
           { path: '/upcoming', element: <UpcomingPage /> },
           { path: '/obligations', element: <Navigate to="/upcoming" replace /> },

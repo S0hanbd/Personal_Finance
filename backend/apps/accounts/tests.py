@@ -81,3 +81,41 @@ class TestAccountRegressions:
         auth_client.force_authenticate(other_user)
         assert auth_client.get('/api/accounts/history/').data == []
         assert auth_client.delete(f'/api/accounts/{acc.id}/').status_code == 404
+
+
+@pytest.mark.django_db
+class TestReconcile:
+    def _setup(self, user):
+        from apps.transactions.models import ExpenseCategory
+        acc = FinancialAccount.objects.create(user=user, name='Cash', opening_balance=Decimal('1000.00'))
+        return acc, ExpenseCategory.objects.create(user=user, name='Rickshaw')
+
+    def test_items_plus_unaccounted_close_the_gap(self, auth_client, user):
+        acc, cat = self._setup(user)
+        res = auth_client.post(f'/api/accounts/{acc.id}/reconcile/', {
+            'counted': '700.00', 'items': [{'category': cat.id, 'amount': '120.00'}]}, format='json')
+        assert res.status_code == 200
+        assert res.data['unaccounted'] == '180.00'
+        assert account_balance(acc) == Decimal('700.00')
+
+    def test_more_money_than_recorded_is_rejected(self, auth_client, user):
+        acc, _ = self._setup(user)
+        res = auth_client.post(f'/api/accounts/{acc.id}/reconcile/', {'counted': '1200.00', 'items': []}, format='json')
+        assert res.status_code == 400
+        assert account_balance(acc) == Decimal('1000.00')
+
+    def test_items_over_gap_rejected_and_nothing_saved(self, auth_client, user):
+        acc, cat = self._setup(user)
+        res = auth_client.post(f'/api/accounts/{acc.id}/reconcile/', {
+            'counted': '900.00', 'items': [{'category': cat.id, 'amount': '150.00'}]}, format='json')
+        assert res.status_code == 400
+        assert account_balance(acc) == Decimal('1000.00')
+
+    def test_other_users_category_rejected(self, auth_client, user, other_user):
+        from apps.transactions.models import ExpenseCategory
+        acc, _ = self._setup(user)
+        foreign = ExpenseCategory.objects.create(user=other_user, name='X')
+        res = auth_client.post(f'/api/accounts/{acc.id}/reconcile/', {
+            'counted': '900.00', 'items': [{'category': foreign.id, 'amount': '10.00'}]}, format='json')
+        assert res.status_code == 400
+        assert account_balance(acc) == Decimal('1000.00')

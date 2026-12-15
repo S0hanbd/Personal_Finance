@@ -160,3 +160,19 @@ export function useAccountHistory() {
     queryFn: async () => (await api.get('/accounts/history/')).data,
   })
 }
+
+export interface ReconcilePayload {
+  counted: string
+  items: { category: number; amount: string }[]
+}
+
+export function useReconcileAccount(accountId: number | null) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (payload: ReconcilePayload): Promise<{ created: number; unaccounted: string }> => {
+      const res = await api.post(`/accounts/${accountId}/reconcile/`, payload)
+      return res.data
+    },
+    onSuccess: () => invalidateMoney(queryClient),
+  })
+}

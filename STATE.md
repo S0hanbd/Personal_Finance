@@ -391,3 +391,8 @@ pnpm.cmd run dev --host 127.0.0.1 --port 5173
 * Backend: `apps/dataio` (`schema.py` columns, `export.py`, `formats.py`, `importer.py`); API `GET /api/data/export/?fmt=json|csv&account=<id>`, `POST /api/data/import/` (multipart `file`, `dry_run`, default is a preview).
 * Import only adds: accounts/people/categories/projects matched by name, identical transactions/transfers/loans/upcoming payments skipped, budgets and bills skipped when the month/name exists. Preview = real import in a rolled-back transaction.
 * Not exported: removed accounts and what only exists on them, bill occurrences, paid-links between payments and bills/upcoming items, users/passwords.
+
+## 10. Count money (2026-12-16)
+* New page `/count` (`CountPage.tsx`, sidebar "Count"): pick an account, type the money you have, add items (quick-add category chips, "New category"), edit/remove them; the unexplained gap updates live. Draft is kept per account in localStorage (`useCountDraft`) until Confirm or Discard.
+* Backend: `POST /api/accounts/{id}/reconcile/` `{counted, items[{category, amount, note}]}`, atomic. Creates one expense per item dated today, and the leftover as an "Unaccounted" category expense. Rejects counted > recorded and items > gap. Tests in `apps/accounts/tests.py::TestReconcile`.
+* Not done: counting several accounts at once; draft is browser-local (not synced). Run `pnpm.cmd build:desktop` for the desktop app.
