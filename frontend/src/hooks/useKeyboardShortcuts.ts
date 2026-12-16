@@ -19,7 +19,7 @@ interface UseKeyboardShortcutsOptions {
 /**
  * Chord-based keyboard shortcuts following vim-style conventions.
  * Press 'G' then 'D' to navigate to Dashboard, etc.
- * Single-key shortcuts: E (expense), I (income), V (transfer), ? (help), Escape (close).
+ * Single-key shortcuts: E (expense), I (income), V (transfer), / (search), ? (help), Escape (close).
  */
 export function useKeyboardShortcuts({ onQuickAddExpense, onQuickAddIncome, onQuickAddTransfer, onToggleHelp }: UseKeyboardShortcutsOptions = {}) {
   const navigate = useNavigate()
@@ -52,11 +52,18 @@ export function useKeyboardShortcuts({ onQuickAddExpense, onQuickAddIncome, onQu
     const key = e.key.toLowerCase()
 
     // Single-key shortcuts
-    if (key === '?' || (key === '/' && !chordKey.current)) {
-      // Only trigger help on '?' to avoid conflict with slash search
-      if (key === '?' && onToggleHelp) {
+    if (key === '?' && onToggleHelp) {
+      e.preventDefault()
+      onToggleHelp()
+      return
+    }
+
+    // '/' focuses the search box on the current page, if it has one
+    if (key === '/' && !chordKey.current) {
+      const search = document.querySelector<HTMLInputElement>('[data-shortcut-search]')
+      if (search) {
         e.preventDefault()
-        onToggleHelp()
+        search.focus()
         return
       }
     }
@@ -104,6 +111,9 @@ export function useKeyboardShortcuts({ onQuickAddExpense, onQuickAddIncome, onQu
         case 'a':
           navigateIfNotHere(ROUTES.accounts)
           break
+        case 'c':
+          navigateIfNotHere(ROUTES.count)
+          break
         case 'b':
           navigateIfNotHere(ROUTES.bills)
           break
@@ -142,6 +152,7 @@ export function useKeyboardShortcuts({ onQuickAddExpense, onQuickAddIncome, onQu
     { key: 'G then D', label: 'Home', description: 'Go to home', action: () => navigateIfNotHere(ROUTES.dashboard) },
     { key: 'G then T', label: 'Transactions', description: 'View and manage transactions', action: () => navigateIfNotHere(ROUTES.transactions) },
     { key: 'G then A', label: 'Accounts', description: 'Manage financial accounts', action: () => navigateIfNotHere(ROUTES.accounts) },
+    { key: 'G then C', label: 'Count', description: 'Count spending by category', action: () => navigateIfNotHere(ROUTES.count) },
     { key: 'G then B', label: 'Bills', description: 'Track recurring bills', action: () => navigateIfNotHere(ROUTES.bills) },
     { key: 'G then O', label: 'Upcoming', description: 'Upcoming payments and planned spending', action: () => navigateIfNotHere(ROUTES.upcoming) },
     { key: 'G then U', label: 'Budget', description: 'Manage budgets', action: () => navigateIfNotHere(ROUTES.budget) },
@@ -152,6 +163,7 @@ export function useKeyboardShortcuts({ onQuickAddExpense, onQuickAddIncome, onQu
     { key: 'E', label: 'Add expense', description: 'Quick add a new expense', action: () => onQuickAddExpense?.() },
     { key: 'I', label: 'Add income', description: 'Quick add a new income', action: () => onQuickAddIncome?.() },
     { key: 'V', label: 'Add transfer', description: 'Quick add a new transfer', action: () => onQuickAddTransfer?.() },
+    { key: '/', label: 'Search', description: 'Focus the search box on this page', action: () => document.querySelector<HTMLInputElement>('[data-shortcut-search]')?.focus() },
     { key: '?', label: 'Keyboard shortcuts', description: 'Show this help dialog', action: () => onToggleHelp?.() },
     { key: 'Escape', label: 'Close', description: 'Close modals and dialogs', action: () => {} },
   ]

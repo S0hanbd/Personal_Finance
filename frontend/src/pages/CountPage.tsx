@@ -185,6 +185,7 @@ function CountPanel({ account }: { account: FinancialAccount }) {
             <form className="relative mb-3" role="search" onSubmit={(e) => { e.preventDefault(); submitQuery() }}>
               <Search className="pointer-events-none absolute left-3 top-3 h-5 w-5 text-muted-foreground" aria-hidden="true" />
               <input
+                data-shortcut-search
                 aria-label="Search or add a category"
                 placeholder="Search or add a category"
                 autoComplete="off"

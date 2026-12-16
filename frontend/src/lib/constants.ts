@@ -6,6 +6,7 @@ export const ROUTES = {
   newTransaction: '/transactions/new',
   accounts: '/accounts',
   account: (id: string | number) => `/accounts/${id}`,
+  count: '/count',
   bills: '/bills',
   upcoming: '/upcoming',
   budget: '/budget',

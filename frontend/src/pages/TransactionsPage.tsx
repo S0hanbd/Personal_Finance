@@ -75,6 +75,7 @@ function FilterBar({ filters, onFilterChange, onClear, accounts, hasActiveFilter
             <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground pointer-events-none" />
             <input
               id="tx-search"
+              data-shortcut-search
               type="search"
               value={filters.search ?? ''}
               onChange={(e) => onFilterChange({ search: e.target.value, page: 1 })}
